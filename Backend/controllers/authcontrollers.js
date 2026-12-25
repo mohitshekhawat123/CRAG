@@ -224,3 +224,9 @@ export const logoutUser = async (req, res) => {
   clearAuthCookies(res);
   res.status(200).json({ message: "Logged out successfully" });
 };
+
+// Current session user, for the frontend AuthContext. requireAuth has
+// already loaded req.user from the database.
+export const getMe = (req, res) => {
+  res.status(200).json({ user: publicUser(req.user) });
+};
