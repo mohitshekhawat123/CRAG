@@ -1,0 +1,271 @@
+import prisma from "../lib/prisma.js";
+import { parsePagination, paginationMeta } from "../lib/audit.js";
+import {
+  shippingForSubtotal,
+  generateOrderNumber,
+  validateAddressInput,
+  serializeOrder,
+  orderInclude,
+  canTransition,
+  restoreOrderStock,
+} from "../lib/orders.js";
+
+const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"];
+
+class CheckoutError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const findByIdempotencyKey = (userId, key) =>
+  prisma.order.findUnique({
+    where: { userId_idempotencyKey: { userId, idempotencyKey: key } },
+    include: orderInclude,
+  });
+
+// POST /api/orders — checkout the server cart as a COD order.
+// Requires an Idempotency-Key header: replaying the same key returns the
+// original order (200) without touching stock or cart again, so double
+// clicks and network retries can never double-order.
+export const createOrder = async (req, res) => {
+  const idempotencyKey = String(req.get("Idempotency-Key") ?? "").trim();
+  if (idempotencyKey.length < 8) {
+    return res.status(400).json({ error: "Idempotency-Key header is required" });
+  }
+  const { addressId, address, saveAddress, paymentMethod = "COD" } = req.body ?? {};
+  if (paymentMethod !== "COD") {
+    return res.status(400).json({ error: "Only Cash on Delivery is available right now" });
+  }
+
+  try {
+    const existing = await findByIdempotencyKey(req.user.id, idempotencyKey);
+    if (existing) {
+      return res.status(200).json({ order: serializeOrder(existing), replayed: true });
+    }
+
+    // Resolve the shipping address: saved address book entry or inline.
+    let shippingAddress;
+    let inlineAddress = null;
+    if (addressId) {
+      const saved = await prisma.address.findFirst({
+        where: { id: String(addressId), userId: req.user.id },
+      });
+      if (!saved) return res.status(404).json({ error: "Address not found" });
+      const { id, userId, isDefault, createdAt, updatedAt, ...snapshot } = saved;
+      shippingAddress = snapshot;
+    } else if (address) {
+      const { error, value } = validateAddressInput(address);
+      if (error) return res.status(400).json({ error });
+      inlineAddress = value;
+      shippingAddress = value;
+    } else {
+      return res.status(400).json({ error: "addressId or address is required" });
+    }
+
+    // Retry the whole transaction only on orderNumber clashes.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const order = await prisma.$transaction(async (tx) => {
+          const cartItems = await tx.cartItem.findMany({
+            where: { userId: req.user.id },
+            include: { variant: { include: { product: true } } },
+            orderBy: { createdAt: "asc" },
+          });
+          if (cartItems.length === 0) {
+            throw new CheckoutError(400, "Cart is empty");
+          }
+          for (const item of cartItems) {
+            if (item.variant.product.status !== "ACTIVE") {
+              throw new CheckoutError(
+                400,
+                `${item.variant.product.name} is no longer available`
+              );
+            }
+          }
+
+          // Conditional decrement: the UPDATE only succeeds while enough
+          // stock remains, so two checkouts racing for the last unit
+          // cannot both succeed (no oversell).
+          for (const item of cartItems) {
+            const updated = await tx.productVariant.updateMany({
+              where: { id: item.variantId, stock: { gte: item.quantity } },
+              data: { stock: { decrement: item.quantity } },
+            });
+            if (updated.count === 0) {
+              throw new CheckoutError(
+                409,
+                `Insufficient stock for ${item.variant.product.name}`
+              );
+            }
+          }
+
+          const subtotalPaise = cartItems.reduce(
+            (sum, item) => sum + item.variant.pricePaise * item.quantity,
+            0
+          );
+          const shippingPaise = shippingForSubtotal(subtotalPaise);
+
+          if (inlineAddress && saveAddress) {
+            const count = await tx.address.count({ where: { userId: req.user.id } });
+            await tx.address.create({
+              data: { ...inlineAddress, userId: req.user.id, isDefault: count === 0 },
+            });
+          }
+
+          const created = await tx.order.create({
+            data: {
+              orderNumber: generateOrderNumber(),
+              userId: req.user.id,
+              status: "PENDING",
+              paymentMethod: "COD",
+              paymentStatus: "PENDING",
+              subtotalPaise,
+              shippingPaise,
+              totalPaise: subtotalPaise + shippingPaise,
+              shippingAddress,
+              idempotencyKey,
+              items: {
+                create: cartItems.map((item) => ({
+                  productId: item.variant.productId,
+                  variantId: item.variantId,
+                  productName: item.variant.product.name,
+                  sku: item.variant.sku,
+                  image: item.variant.product.images?.[0] ?? null,
+                  attributes: item.variant.attributes ?? {},
+                  unitPricePaise: item.variant.pricePaise,
+                  quantity: item.quantity,
+                  lineTotalPaise: item.variant.pricePaise * item.quantity,
+                })),
+              },
+              history: {
+                create: {
+                  status: "PENDING",
+                  note: "Order placed (Cash on Delivery)",
+                  changedById: req.user.id,
+                },
+              },
+            },
+            include: orderInclude,
+          });
+
+          await tx.cartItem.deleteMany({ where: { userId: req.user.id } });
+          return created;
+        });
+        return res.status(201).json({ order: serializeOrder(order) });
+      } catch (err) {
+        if (err instanceof CheckoutError) throw err;
+        // Concurrent replay with the same key: unique constraint fired.
+        if (err.code === "P2002" && String(err.meta?.target ?? "").includes("idempotencyKey")) {
+          const replay = await findByIdempotencyKey(req.user.id, idempotencyKey);
+          if (replay) {
+            return res.status(200).json({ order: serializeOrder(replay), replayed: true });
+          }
+        }
+        if (err.code === "P2002" && attempt < 2) continue; // orderNumber clash
+        throw err;
+      }
+    }
+    return res.status(500).json({ error: "Failed to place order" });
+  } catch (err) {
+    if (err instanceof CheckoutError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    console.error("createOrder error:", err.message);
+    res.status(500).json({ error: "Failed to place order" });
+  }
+};
+
+export const listMyOrders = async (req, res) => {
+  const { status } = req.query;
+  if (status !== undefined && !ORDER_STATUSES.includes(status)) {
+    return res.status(400).json({ error: "Invalid status filter" });
+  }
+  try {
+    const { page, limit, skip } = parsePagination(req.query);
+    const where = { userId: req.user.id, ...(status ? { status } : {}) };
+    const [total, orders] = await Promise.all([
+      prisma.order.count({ where }),
+      prisma.order.findMany({
+        where,
+        include: orderInclude,
+        orderBy: { placedAt: "desc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+    res.json({
+      orders: orders.map((o) => serializeOrder(o)),
+      pagination: paginationMeta(total, page, limit),
+    });
+  } catch (err) {
+    console.error("listMyOrders error:", err.message);
+    res.status(500).json({ error: "Failed to fetch orders" });
+  }
+};
+
+export const getOrder = async (req, res) => {
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id: req.params.id },
+      include: { ...orderInclude, user: { select: { id: true, email: true, name: true } } },
+    });
+    // Other customers' orders look like they do not exist.
+    if (!order || (order.userId !== req.user.id && req.user.role !== "ADMIN")) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+    res.json({ order: serializeOrder(order, { includeUser: req.user.role === "ADMIN" }) });
+  } catch (err) {
+    console.error("getOrder error:", err.message);
+    res.status(500).json({ error: "Failed to fetch order" });
+  }
+};
+
+// Shared cancel logic (customer + admin). Restores stock and records
+// history in one transaction; conditional update prevents double-cancel
+// races from restoring stock twice.
+export const cancelOrderById = async (orderId, changedById, note) => {
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      include: { items: true },
+    });
+    if (!order) throw new CheckoutError(404, "Order not found");
+    if (!canTransition(order.status, "CANCELLED")) {
+      throw new CheckoutError(400, `Order in ${order.status} status cannot be cancelled`);
+    }
+    const updated = await tx.order.updateMany({
+      where: { id: orderId, status: order.status },
+      data: { status: "CANCELLED", cancelledAt: new Date() },
+    });
+    if (updated.count === 0) {
+      throw new CheckoutError(400, "Order status changed, please retry");
+    }
+    await restoreOrderStock(tx, order);
+    await tx.orderStatusHistory.create({
+      data: { orderId, status: "CANCELLED", note, changedById },
+    });
+    return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
+  });
+};
+
+export const cancelMyOrder = async (req, res) => {
+  try {
+    const existing = await prisma.order.findFirst({
+      where: { id: req.params.id, userId: req.user.id },
+      select: { id: true },
+    });
+    if (!existing) return res.status(404).json({ error: "Order not found" });
+    const order = await cancelOrderById(existing.id, req.user.id, "Cancelled by customer");
+    res.json({ order: serializeOrder(order) });
+  } catch (err) {
+    if (err instanceof CheckoutError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    console.error("cancelMyOrder error:", err.message);
+    res.status(500).json({ error: "Failed to cancel order" });
+  }
+};
+
+export { CheckoutError, ORDER_STATUSES };
