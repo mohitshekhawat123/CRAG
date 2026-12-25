@@ -1,10 +1,10 @@
 import express from "express";
-import { connect } from "mongoose";
 import { config } from "dotenv";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 
+import prisma from "./lib/prisma.js";
 import authRoutes from "./routes/auth.js";
 import cartRoutes from "./routes/cart.js";
 import wishlistRoutes from "./routes/wishlist.js";
@@ -36,7 +36,6 @@ app.use(cors({
 app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
 
-
 // Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/cart", cartRoutes);
@@ -45,6 +44,21 @@ app.use("/api/products", productRoutes);
 
 app.get("/", (req, res) => {
   res.send("API is running...");
+});
+
+// Liveness: the process is up. Readiness: the database answers too.
+app.get("/health", (req, res) => {
+  res.json({ status: "ok" });
+});
+
+app.get("/ready", async (req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ status: "ok" });
+  } catch (err) {
+    console.error("Readiness check failed:", err.message);
+    res.status(503).json({ status: "error", error: "Database unavailable" });
+  }
 });
 
 app.use((req, res) => {
@@ -64,14 +78,6 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Connect to MongoDB Atlas
-connect(process.env.MONGO_URI)
-  .then(() => {
-    console.log("✅ MongoDB Connected");
-    app.listen(PORT, () => {
-      console.log(`🚀 Server running on port ${PORT}`);
-    });
-  })
-  .catch((err) => {
-    console.error(" MongoDB connection failed:", err.message);
-  });
+app.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+});

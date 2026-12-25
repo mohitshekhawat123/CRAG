@@ -1,46 +1,67 @@
-import User from "../models/User.js";
+import prisma from "../lib/prisma.js";
+
+const fetchWishlist = async (userId) => {
+  const items = await prisma.wishlistItem.findMany({
+    where: { userId },
+    orderBy: { createdAt: "asc" },
+  });
+  return items.map((item) => ({ productId: item.productId }));
+};
 
 export const getWishlist = async (req, res) => {
-    try {
-        const user = await User.findById(req.user.id);
-        if (!user) return res.status(404).json({ error: "User not found" });
-        res.json({ wishlist: user.wishlist });
-    } catch (error) {
-        console.error("❌ getWishlist error:", error);
-        res.status(500).json({ error: "Failed to fetch wishlist" });
-    }
+  try {
+    res.json({ wishlist: await fetchWishlist(req.user.id) });
+  } catch (error) {
+    console.error("getWishlist error:", error.message);
+    res.status(500).json({ error: "Failed to fetch wishlist" });
+  }
 };
 
 export const addToWishlist = async (req, res) => {
-    try {
-        const { productId } = req.body;
-        const user = await User.findById(req.user.id);
-
-        if (!user.wishlist.some(item => item.productId === String(productId))) {
-            user.wishlist.push({ productId: String(productId) });
-            await user.save();
-            res.json({ wishlist: user.wishlist, message: "Added to wishlist." });
-        } else {
-            res.json({ wishlist: user.wishlist, message: "Item is already in wishlist." });
-        }
-
-    } catch (error) {
-        console.error("❌ addToWishlist error:", error);
-        res.status(500).json({ error: "Failed to add to wishlist" });
+  try {
+    const { productId } = req.body ?? {};
+    const product = productId
+      ? await prisma.product.findUnique({ where: { id: String(productId) } })
+      : null;
+    if (!product || product.status !== "ACTIVE") {
+      return res.status(404).json({ error: "Product not found" });
     }
+
+    const existing = await prisma.wishlistItem.findUnique({
+      where: {
+        userId_productId: { userId: req.user.id, productId: product.id },
+      },
+    });
+    if (!existing) {
+      await prisma.wishlistItem.create({
+        data: { userId: req.user.id, productId: product.id },
+      });
+    }
+
+    res.json({
+      wishlist: await fetchWishlist(req.user.id),
+      message: existing
+        ? "Item is already in wishlist."
+        : "Added to wishlist.",
+    });
+  } catch (error) {
+    console.error("addToWishlist error:", error.message);
+    res.status(500).json({ error: "Failed to add to wishlist" });
+  }
 };
 
 export const removeFromWishlist = async (req, res) => {
-    try {
-        const { productId } = req.params;
-        const user = await User.findById(req.user.id);
-
-        user.wishlist = user.wishlist.filter(item => item.productId !== String(productId));
-
-        await user.save();
-        res.json({ wishlist: user.wishlist, message: "Removed from wishlist." });
-    } catch (error) {
-        console.error("❌ removeFromWishlist error:", error);
-        res.status(500).json({ error: "Failed to remove from wishlist" });
-    }
+  try {
+    const { productId } = req.params;
+    await prisma.wishlistItem.deleteMany({
+      where: { userId: req.user.id, productId: String(productId) },
+    });
+    res.json({
+      wishlist: await fetchWishlist(req.user.id),
+      message: "Removed from wishlist.",
+    });
+  } catch (error) {
+    console.error("removeFromWishlist error:", error.message);
+    res.status(500).json({ error: "Failed to remove from wishlist" });
+  }
 };

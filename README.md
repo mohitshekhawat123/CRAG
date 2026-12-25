@@ -1,13 +1,44 @@
-# FullStack E-Commerce
+# CRAG
 
-A full-stack e-commerce application built with React (Frontend) and Node.js/Express (Backend) with MongoDB Atlas.
+A full-stack e-commerce application built with React (Frontend) and Node.js/Express (Backend) with PostgreSQL via Prisma.
 
 ## Tech Stack
 
-- **Frontend:** React, Vite, CSS
+- **Frontend:** React, Vite, Tailwind CSS
 - **Backend:** Node.js, Express
-- **Database:** MongoDB Atlas
-- **Auth:** JWT
+- **Database:** PostgreSQL (Supabase) with Prisma ORM
+- **Auth:** JWT in httpOnly cookies
+
+## Local Setup
+
+The database is a **separate Supabase project created for CRAG** — do not reuse another app's project or database.
+
+1. Create a new project at [supabase.com](https://supabase.com) and note the database password you set.
+2. In the Supabase dashboard, open the **Connect** button (or Project Settings → Database) and copy both connection strings:
+   - **Pooled** (transaction pooler, port `6543`) → `DATABASE_URL`, keeping `?pgbouncer=true&connection_limit=1` at the end.
+   - **Direct** (port `5432`) → `DIRECT_URL`, used only for migrations.
+   - If your database password contains special characters (`@`, `#`, `/`, …), URL-encode them in both strings (e.g. `@` → `%40`).
+3. Backend:
+
+   ```bash
+   cd Backend
+   cp .env.example .env   # paste DATABASE_URL / DIRECT_URL, set JWT_SECRET
+   npm install
+   npx prisma migrate deploy
+   npm run db:seed
+   npm start              # http://localhost:5000, check /health and /ready
+   ```
+
+4. Frontend:
+
+   ```bash
+   cd Frontend
+   cp .env.example .env   # VITE_API_URL=http://localhost:5000
+   npm install
+   npm run dev            # http://localhost:5173
+   ```
+
+Never commit `.env` files or paste database passwords/secrets into chat or code.
 
 ---
 
