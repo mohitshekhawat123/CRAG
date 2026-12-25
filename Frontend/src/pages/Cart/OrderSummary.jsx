@@ -1,10 +1,11 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ArrowRight, ShieldCheck, CreditCard, Truck } from 'lucide-react'
 
-const OrderSummary = ({ subtotal, shipping, tax, hasUnavailableItems }) => {
-    const total = subtotal + shipping + tax
+const OrderSummary = ({ subtotal, shipping, hasUnavailableItems }) => {
+    const total = subtotal + shipping
 
     return (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8 flex flex-col h-fit sticky top-24">
@@ -20,10 +21,7 @@ const OrderSummary = ({ subtotal, shipping, tax, hasUnavailableItems }) => {
                     <span>Shipping</span>
                     <span className="font-semibold text-[#111111]">{shipping === 0 ? 'Free' : `₹${shipping.toFixed(2)}`}</span>
                 </li>
-                <li className="flex justify-between items-center">
-                    <span>Estimated Tax</span>
-                    <span className="font-semibold text-[#111111]">₹{tax.toFixed(2)}</span>
-                </li>
+                <li className="text-xs text-gray-400">Prices include taxes. Free shipping on orders of ₹999 or more.</li>
             </ul>
 
             <div className="border-t border-gray-100 my-6"></div>
@@ -50,19 +48,26 @@ const OrderSummary = ({ subtotal, shipping, tax, hasUnavailableItems }) => {
             {/* CTA Buttons */}
             <div className="space-y-3 mb-8">
                 <Button
+                    asChild={!hasUnavailableItems}
                     disabled={hasUnavailableItems}
                     className="w-full bg-[#111111] text-white hover:bg-black/90 rounded-xl h-14 text-base font-bold active:scale-[0.98] transition-all flex justify-between px-6 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                    <span>Proceed to Checkout</span>
-                    <ArrowRight className="w-5 h-5" />
+                    {hasUnavailableItems ? (
+                        <span>Proceed to Checkout</span>
+                    ) : (
+                        <Link to="/checkout" className="flex w-full items-center justify-between">
+                            <span>Proceed to Checkout</span>
+                            <ArrowRight className="w-5 h-5" />
+                        </Link>
+                    )}
                 </Button>
                 {hasUnavailableItems && (
                     <p className="text-red-500 text-xs font-medium text-center px-2">
                         Please remove unavailable items before proceeding.
                     </p>
                 )}
-                <Button variant="outline" className="w-full bg-white text-[#111111] border-gray-200 hover:bg-[#f8f8f8] hover:border-[#111111] rounded-xl h-14 text-sm font-semibold active:scale-[0.98] transition-all">
-                    Continue Shopping
+                <Button asChild variant="outline" className="w-full bg-white text-[#111111] border-gray-200 hover:bg-[#f8f8f8] hover:border-[#111111] rounded-xl h-14 text-sm font-semibold active:scale-[0.98] transition-all">
+                    <Link to="/products">Continue Shopping</Link>
                 </Button>
             </div>
 

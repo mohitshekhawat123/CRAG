@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Package, Users, FolderTree, AlertTriangle, Archive, ShoppingCart, Heart, Boxes } from "lucide-react";
+import { Package, Users, FolderTree, AlertTriangle, Archive, ShoppingCart, Heart, Boxes, ClipboardList, IndianRupee, Clock } from "lucide-react";
 import { adminFetch } from "./adminApi";
 
 const CARDS = [
+  ["orders", "Total orders", ClipboardList, "/admin/orders"],
+  ["pendingOrders", "Pending orders", Clock, "/admin/orders?status=PENDING"],
+  ["revenue", "Revenue (paid)", IndianRupee, "/admin/orders", "rupees"],
   ["products", "Products", Package, "/admin/products"],
   ["users", "Total users", Users, "/admin/users"],
   ["categories", "Categories", FolderTree, "/admin/categories"],
@@ -47,7 +50,7 @@ const AdminDashboard = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-[#111111]">Dashboard</h1>
-          <p className="mt-1 text-sm text-gray-500">Your store at a glance. Orders and revenue will appear here once checkout lands.</p>
+          <p className="mt-1 text-sm text-gray-500">Your store at a glance — orders, revenue, products and stock.</p>
         </div>
         <Link
           to="/admin/products/new"
@@ -63,14 +66,18 @@ const AdminDashboard = () => {
 
       {stats && (
         <div className="mt-8 grid grid-cols-2 gap-4 xl:grid-cols-4">
-          {CARDS.map(([key, label, Icon, to]) => {
+          {CARDS.map(([key, label, Icon, to, format]) => {
             const card = (
               <div className="h-full rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:shadow-md">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-bold uppercase tracking-widest text-gray-400">{label}</p>
                   <Icon className={`h-5 w-5 ${key === "lowStock" && stats[key] > 0 ? "text-red-500" : "text-gray-300"}`} />
                 </div>
-                <p className="mt-2 text-3xl font-extrabold text-[#111111]">{stats[key] ?? 0}</p>
+                <p className="mt-2 text-3xl font-extrabold text-[#111111]">
+                  {format === "rupees"
+                    ? `₹${(stats[key] ?? 0).toLocaleString("en-IN")}`
+                    : (stats[key] ?? 0)}
+                </p>
               </div>
             );
             return to ? (

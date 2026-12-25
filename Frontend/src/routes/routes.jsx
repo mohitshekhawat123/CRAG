@@ -19,6 +19,9 @@ const Sell = React.lazy(() => import("../pages/Sell/Sell"));
 const Login = React.lazy(() => import("../Auth/Login"));
 const Register = React.lazy(() => import("../Auth/Register"));
 const Cart = React.lazy(() => import("../pages/Cart/Cart"));
+const Checkout = React.lazy(() => import("../pages/Checkout/Checkout"));
+const MyOrders = React.lazy(() => import("../pages/Orders/MyOrders"));
+const OrderDetail = React.lazy(() => import("../pages/Orders/OrderDetail"));
 
 const CategoriesOverview = React.lazy(() => import("../pages/CategoriesOverview/CategoriesOverview"));
 const Subcategories = React.lazy(() => import("../pages/Subcategories/Subcategories"));
@@ -36,6 +39,7 @@ const AdminProductForm = React.lazy(() => import("../pages/Admin/AdminProductFor
 const AdminCategories = React.lazy(() => import("../pages/Admin/AdminCategories"));
 const AdminUsers = React.lazy(() => import("../pages/Admin/AdminUsers"));
 const AdminAuditLogs = React.lazy(() => import("../pages/Admin/AdminAuditLogs"));
+const AdminOrders = React.lazy(() => import("../pages/Admin/AdminOrders"));
 
 const Suspended = ({ children }) => <Suspense fallback={<PageLoader />}>{children}</Suspense>;
 
@@ -60,6 +64,9 @@ const router = createBrowserRouter([
       { path: "brands", element: <Suspended><About /></Suspended> },
       { path: "sell", element: <PrivateRoute><Suspended><Sell /></Suspended></PrivateRoute> },
       { path: "cart", element: <PrivateRoute><Suspended><Cart /></Suspended></PrivateRoute> },
+      { path: "checkout", element: <PrivateRoute><Suspended><Checkout /></Suspended></PrivateRoute> },
+      { path: "orders", element: <PrivateRoute><Suspended><MyOrders /></Suspended></PrivateRoute> },
+      { path: "orders/:id", element: <PrivateRoute><Suspended><OrderDetail /></Suspended></PrivateRoute> },
       { path: "wishlist", element: <PrivateRoute><Suspended><Wishlist /></Suspended></PrivateRoute> },
     ],
   },
@@ -74,6 +81,7 @@ const router = createBrowserRouter([
       { path: "categories", element: <Suspended><AdminCategories /></Suspended> },
       { path: "users", element: <Suspended><AdminUsers /></Suspended> },
       { path: "audit-logs", element: <Suspended><AdminAuditLogs /></Suspended> },
+      { path: "orders", element: <Suspended><AdminOrders /></Suspended> },
     ],
   },
   { path: "/login", element: <Suspended><Login /></Suspended> },

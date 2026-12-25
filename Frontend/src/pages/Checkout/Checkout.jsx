@@ -1,0 +1,328 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Banknote, CheckCircle2, MapPin, Plus, ShieldCheck, Truck } from "lucide-react";
+import { useCart } from "../../context/CartContext";
+import {
+  apiJson,
+  formatRupees,
+  shippingFor,
+  FREE_SHIPPING_THRESHOLD,
+} from "../../utils/ordersApi.jsx";
+
+const EMPTY_FORM = {
+  fullName: "", phone: "", line1: "", line2: "",
+  city: "", state: "", pincode: "", country: "India",
+};
+
+const inputCls =
+  "w-full rounded-xl border border-gray-200 bg-[#f8f8f8] px-4 py-3 text-sm font-medium text-[#111111] outline-none focus:border-[#111111]";
+
+// Checkout: pick a saved address or add a new one, pay Cash on Delivery.
+// Totals shown here are display-only; the server recalculates from the
+// cart in paise. One Idempotency-Key per checkout attempt makes double
+// clicks / retries safe.
+const Checkout = () => {
+  const { cartItems, cartSubtotal, clearCart } = useCart();
+  const [addresses, setAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [saveAddress, setSaveAddress] = useState(true);
+  const [placing, setPlacing] = useState(false);
+  const [error, setError] = useState("");
+  const [placedOrder, setPlacedOrder] = useState(null);
+  const idempotencyKeyRef = useRef(crypto.randomUUID());
+
+  const shipping = shippingFor(cartSubtotal);
+  const total = cartSubtotal + shipping;
+  const awayFromFree = FREE_SHIPPING_THRESHOLD - cartSubtotal;
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await apiJson("/api/addresses");
+        setAddresses(data.addresses || []);
+        const def = (data.addresses || []).find((a) => a.isDefault) || data.addresses?.[0];
+        if (def) setSelectedAddressId(def.id);
+        else setShowForm(true);
+      } catch {
+        setShowForm(true);
+      }
+    })();
+  }, []);
+
+  const placeOrder = async () => {
+    if (placing) return;
+    setError("");
+    if (!showForm && !selectedAddressId) {
+      setError("Please select or add a delivery address.");
+      return;
+    }
+    setPlacing(true);
+    try {
+      const body = showForm
+        ? { address: form, saveAddress, paymentMethod: "COD" }
+        : { addressId: selectedAddressId, paymentMethod: "COD" };
+      const data = await apiJson("/api/orders", {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKeyRef.current },
+        body: JSON.stringify(body),
+      });
+      setPlacedOrder(data.order);
+      clearCart();
+    } catch (err) {
+      setError(err.message);
+      // A failed attempt may still have created the order server-side;
+      // keeping the same key makes the retry return that order instead
+      // of duplicating it. Only rotate the key for validation errors
+      // the user must fix with different input.
+      if (/address|phone|pincode|name|city|state/i.test(err.message)) {
+        idempotencyKeyRef.current = crypto.randomUUID();
+      }
+    } finally {
+      setPlacing(false);
+    }
+  };
+
+  if (placedOrder) {
+    return (
+      <div className="min-h-[70vh] bg-[#f8f8f8] flex items-center justify-center p-4">
+        <div className="bg-white max-w-lg w-full rounded-3xl p-10 text-center shadow-sm border border-gray-100">
+          <CheckCircle2 className="w-16 h-16 text-green-500 mx-auto mb-6" />
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#111111] mb-3">
+            Order placed!
+          </h1>
+          <p className="text-[#6b7280] mb-2">
+            Order number{" "}
+            <span className="font-bold text-[#111111]">{placedOrder.orderNumber}</span>
+          </p>
+          <p className="text-[#6b7280] mb-8">
+            Pay {formatRupees(placedOrder.total)} in cash when your order arrives.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <Link
+              to={`/orders/${placedOrder.id}`}
+              className="rounded-xl bg-[#111111] px-6 py-3.5 text-sm font-bold text-white hover:bg-black/90"
+            >
+              Track order
+            </Link>
+            <Link
+              to="/products"
+              className="rounded-xl border border-gray-200 px-6 py-3.5 text-sm font-bold text-[#111111] hover:bg-[#f8f8f8]"
+            >
+              Continue shopping
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (cartItems.length === 0) {
+    return (
+      <div className="min-h-[70vh] bg-[#f8f8f8] flex items-center justify-center p-4">
+        <div className="bg-white max-w-lg w-full rounded-3xl p-10 text-center shadow-sm border border-gray-100">
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#111111] mb-4">
+            Your cart is empty
+          </h1>
+          <p className="text-[#6b7280] mb-8">Add something to your cart before checking out.</p>
+          <Link
+            to="/products"
+            className="inline-block rounded-xl bg-[#111111] px-8 py-3.5 text-sm font-bold text-white hover:bg-black/90"
+          >
+            Start shopping
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f8f8f8] py-12 md:py-16">
+      <div className="container mx-auto px-4 md:px-8 max-w-6xl">
+        <h1 className="text-3xl md:text-4xl font-extrabold text-[#111111] mb-10 tracking-tight">
+          Checkout
+        </h1>
+        <div className="flex flex-col lg:flex-row gap-8 items-start">
+          <div className="w-full lg:w-[62%] space-y-6">
+            {/* Delivery address */}
+            <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8">
+              <h2 className="flex items-center gap-2 text-xl font-bold text-[#111111] mb-5">
+                <MapPin className="w-5 h-5" /> Delivery address
+              </h2>
+              {!showForm && (
+                <div className="space-y-3">
+                  {addresses.map((a) => (
+                    <label
+                      key={a.id}
+                      className={`flex cursor-pointer gap-3 rounded-xl border p-4 transition ${
+                        selectedAddressId === a.id
+                          ? "border-[#111111] bg-[#f8f8f8]"
+                          : "border-gray-200 hover:border-gray-300"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="address"
+                        checked={selectedAddressId === a.id}
+                        onChange={() => setSelectedAddressId(a.id)}
+                        className="mt-1 accent-black"
+                      />
+                      <span className="text-sm">
+                        <span className="font-bold text-[#111111]">{a.fullName}</span>
+                        {a.isDefault && (
+                          <span className="ml-2 rounded-full bg-[#111111] px-2 py-0.5 text-[10px] font-bold text-white">
+                            DEFAULT
+                          </span>
+                        )}
+                        <span className="block text-[#6b7280] mt-1">
+                          {a.line1}{a.line2 ? `, ${a.line2}` : ""}, {a.city}, {a.state} — {a.pincode}
+                        </span>
+                        <span className="block text-[#6b7280]">Phone: {a.phone}</span>
+                      </span>
+                    </label>
+                  ))}
+                  <button
+                    onClick={() => setShowForm(true)}
+                    className="flex items-center gap-2 rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm font-bold text-[#111111] hover:border-[#111111]"
+                  >
+                    <Plus className="w-4 h-4" /> Add a new address
+                  </button>
+                </div>
+              )}
+              {showForm && (
+                <div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {[
+                      ["fullName", "Full name", "sm:col-span-1"],
+                      ["phone", "Phone (10-digit mobile)", "sm:col-span-1"],
+                      ["line1", "Address line 1", "sm:col-span-2"],
+                      ["line2", "Address line 2 (optional)", "sm:col-span-2"],
+                      ["city", "City", ""],
+                      ["state", "State", ""],
+                      ["pincode", "Pincode (6 digits)", ""],
+                      ["country", "Country", ""],
+                    ].map(([field, label, span]) => (
+                      <label key={field} className={`block ${span}`}>
+                        <span className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-gray-400">
+                          {label}
+                        </span>
+                        <input
+                          className={inputCls}
+                          value={form[field]}
+                          onChange={(e) => setForm({ ...form, [field]: e.target.value })}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <label className="mt-4 flex items-center gap-2 text-sm font-medium text-[#111111]">
+                    <input
+                      type="checkbox"
+                      checked={saveAddress}
+                      onChange={(e) => setSaveAddress(e.target.checked)}
+                      className="accent-black"
+                    />
+                    Save this address for next time
+                  </label>
+                  {addresses.length > 0 && (
+                    <button
+                      onClick={() => setShowForm(false)}
+                      className="mt-4 text-sm font-bold text-[#111111] underline"
+                    >
+                      Use a saved address instead
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* Payment */}
+            <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8">
+              <h2 className="flex items-center gap-2 text-xl font-bold text-[#111111] mb-5">
+                <Banknote className="w-5 h-5" /> Payment method
+              </h2>
+              <label className="flex cursor-pointer gap-3 rounded-xl border border-[#111111] bg-[#f8f8f8] p-4">
+                <input type="radio" name="payment" checked readOnly className="mt-1 accent-black" />
+                <span className="text-sm">
+                  <span className="font-bold text-[#111111]">Cash on Delivery</span>
+                  <span className="block text-[#6b7280] mt-1">
+                    Pay in cash when your order is delivered. Online payments coming soon.
+                  </span>
+                </span>
+              </label>
+            </section>
+          </div>
+
+          {/* Summary */}
+          <aside className="w-full lg:w-[38%] bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 sticky top-24">
+            <h2 className="text-xl font-bold text-[#111111] mb-5">Order summary</h2>
+            <ul className="space-y-3 mb-5">
+              {cartItems.map((item) => (
+                <li key={`${item.id}-${item.variantId}`} className="flex justify-between gap-3 text-sm">
+                  <span className="text-[#6b7280]">
+                    {item.name} <span className="font-semibold">× {item.qty}</span>
+                  </span>
+                  <span className="font-semibold text-[#111111]">
+                    {formatRupees(item.price * item.qty)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {awayFromFree > 0 ? (
+              <div className="mb-5">
+                <p className="text-xs font-medium text-[#6b7280] mb-2">
+                  Add {formatRupees(awayFromFree)} more for free shipping
+                </p>
+                <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                  <div
+                    className="h-full bg-[#111111] transition-all"
+                    style={{ width: `${Math.min(100, (cartSubtotal / FREE_SHIPPING_THRESHOLD) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="mb-5 flex items-center gap-2 text-xs font-bold text-green-600">
+                <Truck className="w-4 h-4" /> You unlocked free shipping
+              </p>
+            )}
+            <ul className="text-sm space-y-3 border-t border-gray-100 pt-4">
+              <li className="flex justify-between">
+                <span className="text-[#6b7280]">Subtotal</span>
+                <span className="font-semibold text-[#111111]">{formatRupees(cartSubtotal)}</span>
+              </li>
+              <li className="flex justify-between">
+                <span className="text-[#6b7280]">Shipping</span>
+                <span className="font-semibold text-[#111111]">
+                  {shipping === 0 ? "Free" : formatRupees(shipping)}
+                </span>
+              </li>
+              <li className="text-xs text-gray-400">Prices include taxes.</li>
+            </ul>
+            <div className="flex justify-between items-end border-t border-gray-100 mt-4 pt-4 mb-6">
+              <span className="font-bold text-[#111111]">Total</span>
+              <span className="text-2xl font-black text-[#111111]">{formatRupees(total)}</span>
+            </div>
+            {error && (
+              <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+                {error}
+              </p>
+            )}
+            <button
+              onClick={placeOrder}
+              disabled={placing}
+              className="w-full rounded-xl bg-[#111111] py-4 text-base font-bold text-white hover:bg-black/90 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {placing ? "Placing order…" : `Place order • ${formatRupees(total)}`}
+            </button>
+            <p className="mt-4 flex items-center justify-center gap-2 text-xs font-medium text-gray-400">
+              <ShieldCheck className="w-4 h-4 text-green-600" />
+              Cash on delivery — pay only when it arrives
+            </p>
+          </aside>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Checkout;

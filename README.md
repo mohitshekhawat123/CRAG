@@ -66,7 +66,33 @@ customers get 403).
 The storefront (home, shop, search, product pages, cart, wishlist) reads
 from the same API, so admin changes reflect on the shop instantly.
 Product images are URL-based for now; file-upload storage is a later phase.
-Orders/checkout and payments are also later phases.
+
+## Orders & Checkout (Phase 4 — Cash on Delivery)
+
+Online payment (Razorpay) is the next phase; checkout currently places
+**Cash on Delivery** orders.
+
+- **Money:** integer paise everywhere, always calculated server-side from
+  the cart. Frontend totals are display-only. Prices include tax (no
+  separate tax line). Coupons/discounts are a later phase.
+- **Shipping:** free on subtotal ≥ ₹999, otherwise ₹79.
+- **Idempotency:** `POST /api/orders` requires an `Idempotency-Key`
+  header. Replaying the same key returns the original order without
+  touching stock or cart again — double clicks/retries cannot
+  double-order.
+- **Stock:** decremented inside the checkout transaction with a
+  conditional update (`stock >= quantity`), so two checkouts racing for
+  the last unit cannot both succeed. Cancelling restores stock.
+- **Status flow:** `PENDING → CONFIRMED → SHIPPED → DELIVERED`;
+  `CANCELLED` only from `PENDING`/`CONFIRMED` (customer or admin).
+  Invalid jumps are rejected. Marking a COD order delivered sets
+  payment status `PAID`. Revenue in admin stats = sum of PAID orders.
+- **Snapshots:** order items copy product name/SKU/image/price at
+  checkout, so later product edits/deletes never rewrite history.
+- **Demo data (optional):** set `SEED_DEMO_DATA=true` in `Backend/.env`
+  and run `npm run db:seed:demo` to create a demo customer + 3 sample
+  orders for showing the UI. **Demo only — never enable on a
+  buyer/production database.**
 
 ---
 
