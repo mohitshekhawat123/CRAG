@@ -4,6 +4,7 @@ import { config } from "dotenv";
 import cors from "cors";
 import bodyParser from "body-parser";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
 
 import authRoutes from "./routes/auth.js";
 import cartRoutes from "./routes/cart.js";
@@ -13,6 +14,8 @@ import productRoutes from "./routes/productRoutes.js";
 config();
 
 const app = express();
+app.disable("x-powered-by");
+app.use(helmet());
 const PORT = process.env.PORT || 5000;
 
 const allowedOrigins = [
