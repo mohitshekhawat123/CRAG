@@ -31,6 +31,8 @@ const Product = React.lazy(() => import("../pages/Product/Product"));
 const Wishlist = React.lazy(() => import("../pages/Wishlist/Wishlist"));
 const AdminLayout = React.lazy(() => import("../pages/Admin/AdminLayout"));
 const AdminDashboard = React.lazy(() => import("../pages/Admin/AdminDashboard"));
+const AdminProducts = React.lazy(() => import("../pages/Admin/AdminProducts"));
+const AdminProductForm = React.lazy(() => import("../pages/Admin/AdminProductForm"));
 
 const Suspended = ({ children }) => <Suspense fallback={<PageLoader />}>{children}</Suspense>;
 
@@ -63,6 +65,9 @@ const router = createBrowserRouter([
     element: <AdminRoute><Suspended><AdminLayout /></Suspended></AdminRoute>,
     children: [
       { index: true, element: <Suspended><AdminDashboard /></Suspended> },
+      { path: "products", element: <Suspended><AdminProducts /></Suspended> },
+      { path: "products/new", element: <Suspended><AdminProductForm /></Suspended> },
+      { path: "products/:id/edit", element: <Suspended><AdminProductForm /></Suspended> },
     ],
   },
   { path: "/login", element: <Suspended><Login /></Suspended> },
