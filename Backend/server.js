@@ -18,10 +18,10 @@ app.disable("x-powered-by");
 app.use(helmet());
 const PORT = process.env.PORT || 5000;
 
-const allowedOrigins = [
-  "http://localhost:5173",
-  "https://e-commerce-website-cyan-two.vercel.app"
-];
+const allowedOrigins = (process.env.CLIENT_URLS || "http://localhost:5173,https://e-commerce-website-cyan-two.vercel.app")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 // Middleware
 app.use(cors({
