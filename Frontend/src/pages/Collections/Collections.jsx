@@ -37,7 +37,6 @@ export default function Collections() {
   }, []);
 
   const handleNavigation = (collectionName) => {
-    console.log(`Navigating to collection: ${collectionName}`);
   };
 
   return (
