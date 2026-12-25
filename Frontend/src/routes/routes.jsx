@@ -39,6 +39,7 @@ const AdminProductForm = React.lazy(() => import("../pages/Admin/AdminProductFor
 const AdminCategories = React.lazy(() => import("../pages/Admin/AdminCategories"));
 const AdminUsers = React.lazy(() => import("../pages/Admin/AdminUsers"));
 const AdminAuditLogs = React.lazy(() => import("../pages/Admin/AdminAuditLogs"));
+const AdminOrders = React.lazy(() => import("../pages/Admin/AdminOrders"));
 
 const Suspended = ({ children }) => <Suspense fallback={<PageLoader />}>{children}</Suspense>;
 
@@ -80,6 +81,7 @@ const router = createBrowserRouter([
       { path: "categories", element: <Suspended><AdminCategories /></Suspended> },
       { path: "users", element: <Suspended><AdminUsers /></Suspended> },
       { path: "audit-logs", element: <Suspended><AdminAuditLogs /></Suspended> },
+      { path: "orders", element: <Suspended><AdminOrders /></Suspended> },
     ],
   },
   { path: "/login", element: <Suspended><Login /></Suspended> },
