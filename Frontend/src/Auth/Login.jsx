@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import customFetch from '@/utils/api'
+import { useAuth } from "@/context/AuthContext"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,26 +13,22 @@ import { Input } from "@/components/ui/input"
 const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
+  const { login } = useAuth();
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    setError("");
+    setSubmitting(true);
     try {
-      const res = await customFetch("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
-
-      const data = await res.json();
-      if (res.ok) {
-        alert("Login successful!");
-        navigate("/"); // Redirect to home
-      } else {
-        alert(data.error || "Login failed");
-      }
-    } catch (error) {
-      console.error("Login error:", error);
-      alert("Server error");
+      const user = await login(email, password);
+      navigate(user.role === "ADMIN" ? "/admin" : "/");
+    } catch (err) {
+      setError(err.message || "Login failed");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -73,8 +69,13 @@ const Login = () => {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </Field>
+            {error && (
+              <p className="text-sm font-medium text-red-600">{error}</p>
+            )}
             <Field className="mt-4">
-              <Button type="submit" className="w-full">Login</Button>
+              <Button type="submit" className="w-full" disabled={submitting}>
+                {submitting ? "Logging in..." : "Login"}
+              </Button>
             </Field>
             <div className="text-center text-sm">
               Don&apos;t have an account?{" "}

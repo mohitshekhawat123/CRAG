@@ -16,25 +16,20 @@ import {
 import SearchBar from "./SearchBar"
 import { useCart } from "../../context/CartContext"
 import { useWishlist } from "../../context/WishlistContext"
+import { useAuth } from "../../context/AuthContext"
 
 const Header = () => {
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
 
   const { cartTotalItems } = useCart()
   const { wishlistItems } = useWishlist()
+  const { user, isAdmin, logout } = useAuth()
+  const isLoggedIn = !!user
 
-  useEffect(() => {
-    const token = localStorage.getItem("token")
-    setIsLoggedIn(!!token)
-  }, [])
-
-  const handleLogout = () => {
-    localStorage.removeItem("token")
-    localStorage.removeItem("loggedInUser")
-    setIsLoggedIn(false)
+  const handleLogout = async () => {
+    await logout()
     navigate("/login")
   }
 
@@ -132,19 +127,32 @@ const Header = () => {
           </Button>
 
           {isLoggedIn ? (
-            <Button variant="ghost" size="icon" className="shrink-0" asChild>
-              <Link to="/account">
-                <User className="h-5 w-5" />
-                <span className="sr-only">Account</span>
-              </Link>
-            </Button>
+            <>
+              {isAdmin && (
+                <Button variant="ghost" className="shrink-0 font-bold" asChild>
+                  <Link to="/admin">Admin</Link>
+                </Button>
+              )}
+              <span className="hidden xl:block max-w-[160px] truncate text-sm font-medium text-gray-600">
+                {user.name || user.email}
+              </span>
+              <Button variant="ghost" size="icon" className="shrink-0" onClick={handleLogout}>
+                <LogOut className="h-5 w-5" />
+                <span className="sr-only">Log out</span>
+              </Button>
+            </>
           ) : (
-            <Button variant="ghost" size="icon" asChild className="shrink-0">
-              <Link to="/login">
-                <LogIn className="h-5 w-5" />
-                <span className="sr-only">Log in</span>
-              </Link>
-            </Button>
+            <>
+              <Button variant="ghost" className="shrink-0 font-bold" asChild>
+                <Link to="/register">Register</Link>
+              </Button>
+              <Button variant="ghost" size="icon" asChild className="shrink-0">
+                <Link to="/login">
+                  <LogIn className="h-5 w-5" />
+                  <span className="sr-only">Log in</span>
+                </Link>
+              </Button>
+            </>
           )}
         </div>
 
@@ -197,17 +205,25 @@ const Header = () => {
 
           <div className="mt-auto border-t border-gray-100 pt-6 mt-8">
             {isLoggedIn ? (
-              <Button
-                variant="outline"
-                className="w-full justify-center gap-2 h-14 rounded-2xl font-bold border-gray-200 text-gray-600 hover:bg-gray-50 active:scale-[0.98] transition-all"
-                onClick={() => {
-                  handleLogout()
-                  setMobileMenuOpen(false)
-                }}
-              >
-                <LogOut className="h-5 w-5" />
-                Log out
-              </Button>
+              <div className="flex flex-col gap-3">
+                <p className="truncate px-1 text-sm font-medium text-gray-600">{user.name || user.email}</p>
+                {isAdmin && (
+                  <Button variant="default" className="w-full justify-center gap-2 h-14 rounded-2xl font-bold bg-[#111111] text-white hover:bg-black/90 active:scale-[0.98] transition-all" asChild>
+                    <Link to="/admin" onClick={() => setMobileMenuOpen(false)}>Admin dashboard</Link>
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  className="w-full justify-center gap-2 h-14 rounded-2xl font-bold border-gray-200 text-gray-600 hover:bg-gray-50 active:scale-[0.98] transition-all"
+                  onClick={() => {
+                    handleLogout()
+                    setMobileMenuOpen(false)
+                  }}
+                >
+                  <LogOut className="h-5 w-5" />
+                  Log out
+                </Button>
+              </div>
             ) : (
               <Button variant="default" className="w-full justify-center gap-2 h-14 rounded-2xl font-bold bg-[#111111] text-white hover:bg-black/90 active:scale-[0.98] transition-all shadow-lg" asChild>
                 <Link to="/login" onClick={() => setMobileMenuOpen(false)}>
@@ -253,11 +269,16 @@ const Header = () => {
           )}
         </Link>
 
-        {isLoggedIn ? (
-          <Link to="/account" className={`flex flex-col items-center justify-center w-12 gap-1.5 transition-colors \${location.pathname === '/account' ? 'text-[#111111]' : 'text-gray-400 hover:text-[#111111]'}`}>
+        {isAdmin ? (
+          <Link to="/admin" className={`flex flex-col items-center justify-center w-12 gap-1.5 transition-colors \${location.pathname === '/admin' ? 'text-[#111111]' : 'text-gray-400 hover:text-[#111111]'}`}>
             <User className="w-6 h-6" />
-            <span className="text-[10px] font-bold">Profile</span>
+            <span className="text-[10px] font-bold">Admin</span>
           </Link>
+        ) : isLoggedIn ? (
+          <button onClick={handleLogout} className="flex flex-col items-center justify-center w-12 gap-1.5 text-gray-400 hover:text-[#111111] transition-colors">
+            <LogOut className="w-6 h-6" />
+            <span className="text-[10px] font-bold">Logout</span>
+          </button>
         ) : (
           <Link to="/login" className={`flex flex-col items-center justify-center w-12 gap-1.5 transition-colors \${location.pathname === '/login' ? 'text-[#111111]' : 'text-gray-400 hover:text-[#111111]'}`}>
             <LogIn className="w-6 h-6" />
