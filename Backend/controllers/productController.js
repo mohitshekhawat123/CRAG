@@ -1,4 +1,5 @@
 import prisma from "../lib/prisma.js";
+import { parsePagination, paginationMeta } from "../lib/audit.js";
 
 const categoryFilter = (value) => ({
   OR: [
@@ -7,14 +8,63 @@ const categoryFilter = (value) => ({
   ],
 });
 
-// GET /api/products — ACTIVE products only, optional category/subcategory
-// filters matched case-insensitively against category name or slug.
-// Response keeps the old field names (price in rupees, category/subcategory
-// names, image, reviews) and adds slug, images, stock and variants.
+const productInclude = {
+  category: true,
+  subcategory: true,
+  variants: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
+};
+
+// Storefront shape: old field names (price rupees, category/subcategory
+// names, image, reviews) plus slug, images, stock, inStock, originalPrice,
+// sizes/colors derived from variant attributes, and full variants.
+export const serializePublicProduct = (product) => {
+  const defaultVariant =
+    product.variants.find((v) => v.isDefault) ?? product.variants[0];
+  const stock = product.variants.reduce((sum, v) => sum + v.stock, 0);
+  const sizes = [...new Set(product.variants.map((v) => v.attributes?.size).filter(Boolean))];
+  const colors = [...new Set(product.variants.map((v) => v.attributes?.color).filter(Boolean))];
+  return {
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    price: defaultVariant ? defaultVariant.pricePaise / 100 : 0,
+    originalPrice: defaultVariant?.compareAtPricePaise
+      ? defaultVariant.compareAtPricePaise / 100
+      : null,
+    category: product.category.name,
+    categorySlug: product.category.slug,
+    subcategory: product.subcategory?.name ?? null,
+    subcategorySlug: product.subcategory?.slug ?? null,
+    image: product.images[0] ?? null,
+    images: product.images,
+    description: product.description,
+    rating: product.rating,
+    reviews: product.reviewCount,
+    stock,
+    inStock: stock > 0,
+    sizes,
+    colors,
+    createdAt: product.createdAt,
+    variants: product.variants.map((v) => ({
+      id: v.id,
+      sku: v.sku,
+      pricePaise: v.pricePaise,
+      price: v.pricePaise / 100,
+      compareAtPricePaise: v.compareAtPricePaise,
+      stock: v.stock,
+      attributes: v.attributes,
+      isDefault: v.isDefault,
+    })),
+  };
+};
+
+// GET /api/products — ACTIVE only. Filters: category, subcategory
+// (name or slug), q (name/description search). Sort: price_asc,
+// price_desc, rating, newest (default). Without page/limit returns a
+// plain array (back-compatible); with them returns { products, pagination }.
 export const getProducts = async (req, res) => {
   try {
-    const { category, subcategory } = req.query;
-
+    const { category, subcategory, q, sort } = req.query;
     const where = { status: "ACTIVE" };
     if (typeof category === "string" && category.trim()) {
       where.category = categoryFilter(category.trim());
@@ -22,53 +72,54 @@ export const getProducts = async (req, res) => {
     if (typeof subcategory === "string" && subcategory.trim()) {
       where.subcategory = categoryFilter(subcategory.trim());
     }
+    if (typeof q === "string" && q.trim()) {
+      where.OR = [
+        { name: { contains: q.trim(), mode: "insensitive" } },
+        { description: { contains: q.trim(), mode: "insensitive" } },
+      ];
+    }
 
     const products = await prisma.product.findMany({
       where,
-      include: {
-        category: true,
-        subcategory: true,
-        variants: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
-      },
-      orderBy: { createdAt: "asc" },
+      include: productInclude,
+      orderBy: { createdAt: "desc" },
     });
+    let serialized = products.map(serializePublicProduct);
 
-    res.status(200).json(
-      products.map((product) => {
-        const defaultVariant =
-          product.variants.find((variant) => variant.isDefault) ??
-          product.variants[0];
-        return {
-          id: product.id,
-          name: product.name,
-          slug: product.slug,
-          price: defaultVariant ? defaultVariant.pricePaise / 100 : 0,
-          category: product.category.name,
-          subcategory: product.subcategory?.name ?? null,
-          image: product.images[0] ?? null,
-          images: product.images,
-          description: product.description,
-          rating: product.rating,
-          reviews: product.reviewCount,
-          stock: product.variants.reduce(
-            (sum, variant) => sum + variant.stock,
-            0
-          ),
-          variants: product.variants.map((variant) => ({
-            id: variant.id,
-            sku: variant.sku,
-            pricePaise: variant.pricePaise,
-            price: variant.pricePaise / 100,
-            compareAtPricePaise: variant.compareAtPricePaise,
-            stock: variant.stock,
-            attributes: variant.attributes,
-            isDefault: variant.isDefault,
-          })),
-        };
-      })
-    );
+    if (sort === "price_asc") serialized.sort((a, b) => a.price - b.price);
+    else if (sort === "price_desc") serialized.sort((a, b) => b.price - a.price);
+    else if (sort === "rating") serialized.sort((a, b) => b.rating - a.rating || b.reviews - a.reviews);
+    // newest is the DB order already.
+
+    if (req.query.page !== undefined || req.query.limit !== undefined) {
+      const { page, limit, skip } = parsePagination(req.query);
+      return res.status(200).json({
+        products: serialized.slice(skip, skip + limit),
+        pagination: paginationMeta(serialized.length, page, limit),
+      });
+    }
+    res.status(200).json(serialized);
   } catch (error) {
     console.error("Error fetching products:", error.message);
-    res.status(500).json({ message: "Server error fetching products" });
+    res.status(500).json({ error: "Server error fetching products" });
+  }
+};
+
+// GET /api/products/:idOrSlug — single ACTIVE product.
+export const getProductByIdOrSlug = async (req, res) => {
+  try {
+    const { idOrSlug } = req.params;
+    const product = await prisma.product.findFirst({
+      where: {
+        status: "ACTIVE",
+        OR: [{ id: idOrSlug }, { slug: idOrSlug }],
+      },
+      include: productInclude,
+    });
+    if (!product) return res.status(404).json({ error: "Product not found" });
+    res.status(200).json({ product: serializePublicProduct(product) });
+  } catch (error) {
+    console.error("Error fetching product:", error.message);
+    res.status(500).json({ error: "Server error fetching product" });
   }
 };

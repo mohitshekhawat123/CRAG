@@ -4,7 +4,7 @@ import { Search, X, Clock, ArrowRight } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useDebounce } from '../../hooks/useDebounce'
 
-import { MOCK_PRODUCTS } from '../../data/mockProducts'
+import { fetchProducts } from '../../utils/productsApi'
 
 const SearchBar = ({ isMobile = false }) => {
     const [query, setQuery] = useState('')
@@ -44,16 +44,12 @@ const SearchBar = ({ isMobile = false }) => {
             return
         }
 
-        const lowerQuery = debouncedQuery.toLowerCase()
-
-        // Simulating API filtering logic mapping against name and category
-        const filtered = MOCK_PRODUCTS.filter((product) =>
-            product.name.toLowerCase().includes(lowerQuery) ||
-            product.category.toLowerCase().includes(lowerQuery)
-        ).slice(0, 5) // Cap at 5 results for dropdown UI
-
-        setResults(filtered)
-        setSelectedIndex(-1) // Reset selection when results change
+        let cancelled = false
+        fetchProducts({ q: debouncedQuery.trim(), limit: 5, page: 1 })
+            .then((products) => { if (!cancelled) setResults(products) })
+            .catch(() => { if (!cancelled) setResults([]) })
+        setSelectedIndex(-1)
+        return () => { cancelled = true }
     }, [debouncedQuery])
 
     const saveRecentSearch = (term) => {

@@ -20,7 +20,7 @@ const customFetch = async (endpoint, options = {}) => {
 
     // If unauthorized (token expired), try refreshing the token
     // Do NOT intercept 401s for login or refresh endpoints to avoid loops
-    const isAuthEndpoint = endpoint.includes('/auth/login') || endpoint.includes('/auth/refresh') || endpoint.includes('/auth/register');
+    const isAuthEndpoint = endpoint.includes('/auth/login') || endpoint.includes('/auth/refresh') || endpoint.includes('/auth/register') || endpoint.includes('/auth/me') || endpoint.includes('/auth/logout');
 
     if (response.status === 401 && !isAuthEndpoint) {
       const refreshResponse = await fetch(`${BASE_URL}/api/auth/refresh`, {

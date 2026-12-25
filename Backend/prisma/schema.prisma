@@ -25,10 +25,45 @@ model User {
   passwordHash  String
   name          String?
   role          Role           @default(CUSTOMER)
+  isActive      Boolean        @default(true)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   cartItems     CartItem[]
   wishlistItems WishlistItem[]
+  refreshTokens RefreshToken[]
+  auditLogs     AdminAuditLog[]
+}
+
+// Every admin mutation (product/category/user changes) is recorded here so
+// the store owner can see who changed what and when.
+model AdminAuditLog {
+  id        String   @id @default(cuid())
+  adminId   String
+  admin     User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  action    String
+  entity    String
+  entityId  String?
+  details   Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([adminId])
+  @@index([createdAt])
+}
+
+// One row per issued refresh token. Only the SHA-256 hash is stored, so a
+// database leak does not leak usable tokens. Rotation revokes the old row;
+// presenting a revoked token again revokes every session for that user.
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Category {

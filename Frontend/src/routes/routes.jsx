@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import Layout from "../pages/Layout/Layout";
 import PrivateRoute from "../Auth/PrivateRoute";
+import AdminRoute from "../Auth/AdminRoute";
 
 // Provide a seamless fallback for chunk loading
 const PageLoader = () => (
@@ -28,6 +29,13 @@ const NewArrivals = React.lazy(() => import("../pages/NewArrivals/NewArrivals"))
 const Sale = React.lazy(() => import("../pages/Sale/Sale"));
 const Product = React.lazy(() => import("../pages/Product/Product"));
 const Wishlist = React.lazy(() => import("../pages/Wishlist/Wishlist"));
+const AdminLayout = React.lazy(() => import("../pages/Admin/AdminLayout"));
+const AdminDashboard = React.lazy(() => import("../pages/Admin/AdminDashboard"));
+const AdminProducts = React.lazy(() => import("../pages/Admin/AdminProducts"));
+const AdminProductForm = React.lazy(() => import("../pages/Admin/AdminProductForm"));
+const AdminCategories = React.lazy(() => import("../pages/Admin/AdminCategories"));
+const AdminUsers = React.lazy(() => import("../pages/Admin/AdminUsers"));
+const AdminAuditLogs = React.lazy(() => import("../pages/Admin/AdminAuditLogs"));
 
 const Suspended = ({ children }) => <Suspense fallback={<PageLoader />}>{children}</Suspense>;
 
@@ -53,6 +61,19 @@ const router = createBrowserRouter([
       { path: "sell", element: <PrivateRoute><Suspended><Sell /></Suspended></PrivateRoute> },
       { path: "cart", element: <PrivateRoute><Suspended><Cart /></Suspended></PrivateRoute> },
       { path: "wishlist", element: <PrivateRoute><Suspended><Wishlist /></Suspended></PrivateRoute> },
+    ],
+  },
+  {
+    path: "/admin",
+    element: <AdminRoute><Suspended><AdminLayout /></Suspended></AdminRoute>,
+    children: [
+      { index: true, element: <Suspended><AdminDashboard /></Suspended> },
+      { path: "products", element: <Suspended><AdminProducts /></Suspended> },
+      { path: "products/new", element: <Suspended><AdminProductForm /></Suspended> },
+      { path: "products/:id/edit", element: <Suspended><AdminProductForm /></Suspended> },
+      { path: "categories", element: <Suspended><AdminCategories /></Suspended> },
+      { path: "users", element: <Suspended><AdminUsers /></Suspended> },
+      { path: "audit-logs", element: <Suspended><AdminAuditLogs /></Suspended> },
     ],
   },
   { path: "/login", element: <Suspended><Login /></Suspended> },

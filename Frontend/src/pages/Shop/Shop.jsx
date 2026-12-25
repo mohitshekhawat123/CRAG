@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { SkeletonCard } from '../../components/Skeletons/SkeletonCard';
 import { useEffect } from 'react';
 
-import { MOCK_PRODUCTS } from '../../data/mockProducts';
+import { fetchProducts } from '../../utils/productsApi';
 
 export default function Shop() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -24,6 +24,8 @@ export default function Shop() {
 
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
+    const [apiProducts, setApiProducts] = useState([]);
+    const [loadError, setLoadError] = useState('');
 
     useEffect(() => {
         const urlCat = searchParams.get('category');
@@ -44,12 +46,29 @@ export default function Shop() {
         });
     };
 
+    // Real catalog from the API: search + sort server-side, the rest
+    // (category/price/size/color) filtered client-side below.
     useEffect(() => {
-        const timer = setTimeout(() => setIsLoading(false), 800);
-        return () => clearTimeout(timer);
-    }, []);
+        let cancelled = false;
+        setIsLoading(true);
+        const sortMap = {
+            'Price: Low to High': 'price_asc',
+            'Price: High to Low': 'price_desc',
+            'Popular': 'rating',
+            'Newest': 'newest',
+        };
+        fetchProducts({ q: urlSearchQuery || undefined, sort: sortMap[sortBy] })
+            .then((products) => { if (!cancelled) { setApiProducts(products); setLoadError(''); } })
+            .catch(() => { if (!cancelled) { setApiProducts([]); setLoadError('Could not load products. Is the backend running?'); } })
+            .finally(() => { if (!cancelled) setIsLoading(false); });
+        return () => { cancelled = true; };
+    }, [urlSearchQuery, sortBy]);
 
-    const categories = ['All', 'T-Shirts', 'Hoodies', 'Outerwear', 'Jeans', 'Formal', 'Accessories'];
+    const categories = useMemo(() => {
+        const names = new Set();
+        apiProducts.forEach(p => { names.add(p.category); if (p.subcategory) names.add(p.subcategory); });
+        return ['All', ...[...names].sort()];
+    }, [apiProducts]);
     const sortOptions = ['Newest', 'Price: Low to High', 'Price: High to Low', 'Popular'];
     const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '28', '30', '32', '34', '36', '38', '40', '42', '44', 'One Size'];
     const colors = [
@@ -79,27 +98,17 @@ export default function Shop() {
 
     // Calculate Filtered & Sorted Products
     const processedProducts = useMemo(() => {
-        // 1. Search Filter
-        let result = MOCK_PRODUCTS.filter(product => {
-            if (!urlSearchQuery) return true;
-            const q = urlSearchQuery.toLowerCase();
-            return product.name.toLowerCase().includes(q) || product.category.toLowerCase().includes(q);
-        });
-
-        // 2. Category
+        let result = apiProducts;
         if (selectedCategory !== 'All') {
-            result = result.filter(product => product.category === selectedCategory);
+            const wanted = selectedCategory.toLowerCase();
+            result = result.filter(product =>
+                product.category.toLowerCase() === wanted ||
+                (product.subcategory || '').toLowerCase() === wanted);
         }
-
-        // 3. Price Range
         result = result.filter(product => product.price <= priceRange[1]);
-
-        // 4. Sizes
         if (selectedSizes.length > 0) {
             result = result.filter(product => product.sizes?.some(size => selectedSizes.includes(size)));
         }
-
-        // 5. Colors
         if (selectedColors.length > 0) {
             result = result.filter(product =>
                 product.colors?.some(pc =>
@@ -107,17 +116,8 @@ export default function Shop() {
                 )
             );
         }
-
-        // 6. Sorting
-        result.sort((a, b) => {
-            if (sortBy === 'Price: Low to High') return a.price - b.price;
-            if (sortBy === 'Price: High to Low') return b.price - a.price;
-            if (sortBy === 'Popular') return (b.reviews || 0) - (a.reviews || 0);
-            return (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0);
-        });
-
         return result;
-    }, [urlSearchQuery, selectedCategory, priceRange, selectedSizes, selectedColors, sortBy]);
+    }, [apiProducts, selectedCategory, priceRange, selectedSizes, selectedColors]);
 
     const activeFilterCount = (selectedCategory !== 'All' ? 1 : 0) + (priceRange[1] < 10000 ? 1 : 0) + selectedSizes.length + selectedColors.length + (urlSearchQuery ? 1 : 0);
 
@@ -234,6 +234,9 @@ export default function Shop() {
                             <SortDropdown sortOptions={sortOptions} sortBy={sortBy} setSortBy={setSortBy} />
                         </div>
 
+                        {loadError && (
+                            <p className="mb-6 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-600">{loadError}</p>
+                        )}
                         {/* Products Grid */}
                         {isLoading ? (
                             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-10">

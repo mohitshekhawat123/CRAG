@@ -148,8 +148,13 @@ export const updateCartItem = async (req, res) => {
 export const removeFromCart = async (req, res) => {
   try {
     const { productId } = req.params;
+    const { variantId } = req.query;
     await prisma.cartItem.deleteMany({
-      where: { userId: req.user.id, variant: { productId: String(productId) } },
+      where: {
+        userId: req.user.id,
+        variant: { productId: String(productId) },
+        ...(variantId ? { variantId: String(variantId) } : {}),
+      },
     });
     res.json({
       cart: await fetchCart(req.user.id),

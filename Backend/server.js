@@ -9,6 +9,8 @@ import authRoutes from "./routes/auth.js";
 import cartRoutes from "./routes/cart.js";
 import wishlistRoutes from "./routes/wishlist.js";
 import productRoutes from "./routes/productRoutes.js";
+import adminRoutes from "./routes/admin.js";
+import categoryRoutes from "./routes/categoryRoutes.js";
 
 config();
 
@@ -41,6 +43,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/products", productRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/categories", categoryRoutes);
 
 app.get("/", (req, res) => {
   res.send("API is running...");

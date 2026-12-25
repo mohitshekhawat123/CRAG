@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { fetchProducts } from '../../utils/productsApi';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import PageWrapper, { staggerContainer, staggerItem } from '../../components/PageWrapper';
@@ -10,68 +11,15 @@ const HeartIcon = () => (
     </svg>
 );
 
-const newProducts = [
-    {
-        id: 1,
-        name: "Textured Knit Polo",
-        price: 1499,
-        image: "https://images.unsplash.com/photo-1576566588028-4147f3842f27?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        tag: "new"
-    },
-    {
-        id: 2,
-        name: "Wide Leg Trousers",
-        price: 2499,
-        image: "https://images.unsplash.com/photo-1509631179647-0177331693ae?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        tag: "new"
-    },
-    {
-        id: 3,
-        name: "Oversized Cotton Blazer",
-        price: 3999,
-        image: "https://images.unsplash.com/photo-1591369822096-bbc28156168b?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        tag: "new"
-    },
-    {
-        id: 4,
-        name: "Ribbed Midi Dress",
-        price: 2899,
-        image: "https://images.unsplash.com/photo-1618932260643-fc49ecc1e2c9?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        tag: "new"
-    },
-    {
-        id: 5,
-        name: "Leather Crossbody Bag",
-        price: 4599,
-        image: "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        tag: "new"
-    },
-    {
-        id: 6,
-        name: "Chunky Loafers",
-        price: 3499,
-        image: "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        tag: "new"
-    },
-    {
-        id: 7,
-        name: "Silk Blend Scarf",
-        price: 999,
-        image: "https://images.unsplash.com/photo-1601333144130-8cbb312386b6?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        tag: "new"
-    },
-    {
-        id: 8,
-        name: "Minimalist Watch",
-        price: 5499,
-        image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        tag: "new"
-    }
-];
 
 export default function NewArrivals() {
     const navigate = useNavigate();
     const [sortBy, setSortBy] = useState('Newest');
+    const [newProducts, setNewProducts] = useState([]);
+    useEffect(() => {
+        fetchProducts({ sort: 'newest', limit: 12, page: 1 })
+            .then(setNewProducts).catch(() => setNewProducts([]));
+    }, []);
 
     const sortOptions = ['Newest', 'Price: Low to High', 'Price: High to Low'];
 
