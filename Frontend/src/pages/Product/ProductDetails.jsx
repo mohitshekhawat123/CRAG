@@ -10,6 +10,15 @@ const ProductDetails = ({ product }) => {
     const [selectedColor, setSelectedColor] = useState(product.colors?.[0] || null)
 
     const { addToCart } = useCart()
+    // The variant matching the chosen size/color drives price + stock.
+    const selectedVariant = product.variants?.find(v =>
+        (!selectedSize || v.attributes?.size === selectedSize) &&
+        (!selectedColor || v.attributes?.color === selectedColor)
+    ) || product.variants?.find(v => v.isDefault) || product.variants?.[0]
+    const displayPrice = selectedVariant ? selectedVariant.price : product.price
+    const displayOriginal = selectedVariant?.compareAtPricePaise
+        ? selectedVariant.compareAtPricePaise / 100 : product.originalPrice
+    const variantInStock = selectedVariant ? selectedVariant.stock > 0 : product.inStock
     const { toggleWishlist, isInWishlist } = useWishlist()
     const isWished = isInWishlist(product.id)
 
@@ -26,7 +35,7 @@ const ProductDetails = ({ product }) => {
                 {product.tag && (
                     <span className="bg-red-50 text-red-600 px-2 py-1 rounded-md">{product.tag}</span>
                 )}
-                {product.inStock ? (
+                {variantInStock ? (
                     <span className="text-green-600 flex items-center gap-1.5"><span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span> In Stock</span>
                 ) : (
                     <span className="text-red-500 flex items-center gap-1.5"><span className="w-1.5 h-1.5 bg-red-500 rounded-full"></span> Out of Stock</span>
@@ -38,9 +47,9 @@ const ProductDetails = ({ product }) => {
                 {product.name}
             </h1>
             <div className="flex items-end gap-3 mb-6">
-                <span className="text-2xl font-bold text-[#111111]">₹{product.price.toFixed(2)}</span>
-                {product.originalPrice && (
-                    <span className="text-lg text-gray-400 line-through mb-0.5">₹{product.originalPrice.toFixed(2)}</span>
+                <span className="text-2xl font-bold text-[#111111]">₹{displayPrice.toFixed(2)}</span>
+                {displayOriginal && (
+                    <span className="text-lg text-gray-400 line-through mb-0.5">₹{displayOriginal.toFixed(2)}</span>
                 )}
             </div>
 
@@ -136,11 +145,11 @@ const ProductDetails = ({ product }) => {
                 <div className="flex gap-4 w-full">
                     {/* Primary Action */}
                     <Button
-                        disabled={!product.inStock}
-                        onClick={() => addToCart(product, qty, { size: selectedSize, color: selectedColor })}
+                        disabled={!variantInStock}
+                        onClick={() => addToCart(product, qty, { size: selectedSize, color: selectedColor, variantId: selectedVariant?.id })}
                         className="flex-1 bg-[#111111] text-white hover:bg-black/90 h-14 rounded-xl font-bold text-base active:scale-[0.98] transition-all shadow-lg shadow-black/10"
                     >
-                        {product.inStock ? 'Add to Cart' : 'Out of Stock'}
+                        {variantInStock ? 'Add to Cart' : 'Out of Stock'}
                     </Button>
 
                     {/* Wishlist */}

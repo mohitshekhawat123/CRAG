@@ -45,6 +45,29 @@ The database is a **separate Supabase project created for CRAG** — do not reus
 
 Never commit `.env` files or paste database passwords/secrets into chat or code.
 
+## Admin Panel
+
+Log in with the seeded admin account and open `/admin`. Admins have full
+control; every admin API route is enforced server-side (`ADMIN` role only,
+customers get 403).
+
+- **Dashboard** — store stats, low-stock variants, archived count.
+- **Products** — add/edit products with variants (SKU, price, stock,
+  size/color), inline stock editing, archive/restore, delete.
+  Deleting a product that is in customer carts **archives** it instead of
+  hard-deleting, so carts and history never point at a missing product.
+  Archived/draft products disappear from the storefront immediately.
+- **Categories** — create/rename/delete categories and subcategories
+  (delete is blocked while products or subcategories exist).
+- **Users** — promote/demote roles, disable/enable accounts (disabling
+  logs the user out everywhere immediately).
+- **Audit Log** — every admin change with who did it and when.
+
+The storefront (home, shop, search, product pages, cart, wishlist) reads
+from the same API, so admin changes reflect on the shop instantly.
+Product images are URL-based for now; file-upload storage is a later phase.
+Orders/checkout and payments are also later phases.
+
 ---
 
 ## Deployment & Security Readiness
@@ -73,7 +96,7 @@ We're upgrading this project to production quality. Here's the roadmap — tackl
 - [ ] Product listing & detail pages
 - [ ] Cart & checkout flow
 - [ ] User profile & order history
-- [ ] Admin panel
+- [x] Admin panel
 - [ ] Payment gateway integration
 - [ ] Responsive mobile design
 - [ ] Performance optimization & SEO

@@ -1,22 +1,26 @@
+import React, { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
-import { MOCK_PRODUCTS } from "../../data/mockProducts"
+import { fetchProducts } from "../../utils/productsApi"
 
 import { Button } from "@/components/ui/button"
 import { StaggerContainer, StaggerItem } from "../../components/Animations"
 import { ProductCard } from "../ProductCard"
 
 // Generic Product Grid component that can be used for "Trending" or "New Arrivals"
-export function ProductGrid({ title, subtitle, products = [], viewAllLink = "/products" }) {
+export function ProductGrid({ title, subtitle, products: passedProducts, sort = "rating", viewAllLink = "/products" }) {
+  const [fetched, setFetched] = useState([])
+  const [loading, setLoading] = useState(!passedProducts)
 
-  if (!products || products.length < 4) {
-    // Fallback Mock Data if no products provided or fewer than 4 items passed
-    products = [
-      MOCK_PRODUCTS.find(p => p.id === 1) || MOCK_PRODUCTS[0],
-      MOCK_PRODUCTS.find(p => p.id === 10) || MOCK_PRODUCTS[1], // Zoro
-      MOCK_PRODUCTS.find(p => p.id === 5) || MOCK_PRODUCTS[2],  // Sanji
-      MOCK_PRODUCTS.find(p => p.id === 6) || MOCK_PRODUCTS[3]   // Straw Hat Denim
-    ]
-  }
+  useEffect(() => {
+    if (passedProducts) return
+    fetchProducts({ sort, limit: 4, page: 1 })
+      .then(setFetched)
+      .catch(() => setFetched([]))
+      .finally(() => setLoading(false))
+  }, [passedProducts, sort])
+
+  const products = passedProducts || fetched
+  if (!loading && products.length === 0) return null
 
   return (
     <section className="py-16 md:py-24 bg-white">
@@ -31,6 +35,13 @@ export function ProductGrid({ title, subtitle, products = [], viewAllLink = "/pr
           </Button>
         </div>
 
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="h-96 animate-pulse rounded-2xl bg-gray-100" />
+            ))}
+          </div>
+        ) : (
         <StaggerContainer className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
           {products.map((product) => (
             <StaggerItem key={product.id}>
@@ -38,6 +49,7 @@ export function ProductGrid({ title, subtitle, products = [], viewAllLink = "/pr
             </StaggerItem>
           ))}
         </StaggerContainer>
+        )}
       </div>
     </section>
   )

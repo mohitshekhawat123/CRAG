@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import PageWrapper, { staggerContainer, staggerItem } from '../../components/PageWrapper';
+import { fetchProducts } from '../../utils/productsApi';
 
 // Heart icon for wishlist
 const HeartIcon = () => (
@@ -15,88 +16,6 @@ const FilterIcon = () => (
     </svg>
 );
 
-const saleProducts = [
-    {
-        id: 1,
-        name: "Oversized Wool Coat",
-        originalPrice: 8999,
-        discountedPrice: 4499,
-        discount: 50,
-        category: "Women",
-        image: "https://images.unsplash.com/photo-1544022613-e87ca75a784a?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        fewLeft: true
-    },
-    {
-        id: 2,
-        name: "Classic Denim Jacket",
-        originalPrice: 3499,
-        discountedPrice: 2449,
-        discount: 30,
-        category: "Men",
-        image: "https://images.unsplash.com/photo-1495105787522-5334e3ffa0ea?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        fewLeft: false
-    },
-    {
-        id: 3,
-        name: "Leather Chelsea Boots",
-        originalPrice: 5999,
-        discountedPrice: 4799,
-        discount: 20,
-        category: "Men",
-        image: "https://images.unsplash.com/photo-1638247025967-b4e38f787b76?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        fewLeft: true
-    },
-    {
-        id: 4,
-        name: "Cashmere Turtleneck",
-        originalPrice: 4599,
-        discountedPrice: 3219,
-        discount: 30,
-        category: "Women",
-        image: "https://images.unsplash.com/photo-1620799140188-3b2a02fd9a77?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        fewLeft: false
-    },
-    {
-        id: 5,
-        name: "Minimalist Leather Tote",
-        originalPrice: 4999,
-        discountedPrice: 2499,
-        discount: 50,
-        category: "Accessories",
-        image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        fewLeft: false
-    },
-    {
-        id: 6,
-        name: "Cropped Puffer Jacket",
-        originalPrice: 6999,
-        discountedPrice: 3499,
-        discount: 50,
-        category: "Women",
-        image: "https://images.unsplash.com/photo-1551028719-00167b16eac5?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        fewLeft: true
-    },
-    {
-        id: 7,
-        name: "Slim Fit Chinos",
-        originalPrice: 2499,
-        discountedPrice: 1999,
-        discount: 20,
-        category: "Men",
-        image: "https://images.unsplash.com/photo-1473966968600-fa801b869a1a?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        fewLeft: false
-    },
-    {
-        id: 8,
-        name: "Silver Link Bracelet",
-        originalPrice: 1299,
-        discountedPrice: 1169,
-        discount: 10,
-        category: "Accessories",
-        image: "https://images.unsplash.com/photo-1611591437281-460bfbe1220a?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-        fewLeft: false
-    }
-];
 
 export default function Sale() {
     const [selectedCategory, setSelectedCategory] = useState('All');
@@ -104,7 +23,20 @@ export default function Sale() {
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
     const [timeLeft, setTimeLeft] = useState({ hours: 48, minutes: 0, seconds: 0 });
 
-    const categories = ['All', 'Men', 'Women', 'Accessories'];
+    const [saleProducts, setSaleProducts] = useState([]);
+    useEffect(() => {
+        fetchProducts({})
+            .then((products) => setSaleProducts(products
+                .filter(p => p.originalPrice && p.originalPrice > p.price)
+                .map(p => ({
+                    ...p,
+                    discountedPrice: p.price,
+                    discount: Math.round((1 - p.price / p.originalPrice) * 100),
+                    fewLeft: p.stock > 0 && p.stock <= 5,
+                }))))
+            .catch(() => setSaleProducts([]));
+    }, []);
+    const categories = ['All', ...new Set(saleProducts.map(p => p.category))];
     const discounts = ['All', '10%', '20%', '30%', '50%'];
 
     // Countdown Timer Logic (UI Only)
@@ -123,7 +55,7 @@ export default function Sale() {
     // Filtering
     const filteredProducts = saleProducts.filter(product => {
         const categoryMatch = selectedCategory === 'All' || product.category === selectedCategory;
-        const discountMatch = selectedDiscount === 'All' || product.discount === parseInt(selectedDiscount);
+        const discountMatch = selectedDiscount === 'All' || product.discount >= parseInt(selectedDiscount);
         return categoryMatch && discountMatch;
     });
 

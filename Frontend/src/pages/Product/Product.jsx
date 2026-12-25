@@ -7,7 +7,7 @@ import ProductDetails from './ProductDetails'
 import { ProductCard } from '@/components/ProductCard'
 import { SkeletonProductPage } from '../../components/Skeletons/SkeletonProductPage'
 
-import { MOCK_PRODUCTS } from '../../data/mockProducts';
+import { fetchProduct, fetchProducts } from '../../utils/productsApi';
 
 const Product = () => {
     const { id } = useParams()
@@ -16,22 +16,21 @@ const Product = () => {
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
-        // Scroll to top automatically when navigating between products
         window.scrollTo({ top: 0, behavior: "smooth" })
-
-        // Simulate Network Fetch
+        let cancelled = false
         setLoading(true)
-        setTimeout(() => {
-            const foundProduct = MOCK_PRODUCTS.find(p => p.id === parseInt(id))
-            setProduct(foundProduct || null)
-
-            // Grab 4 related products randomly (excluding current)
-            if (foundProduct) {
-                const filtered = MOCK_PRODUCTS.filter(p => p.id !== foundProduct.id)
-                setRelatedProducts(filtered.slice(0, 4))
-            }
-            setLoading(false)
-        }, 400) // Small delay for premium feel
+        fetchProduct(id)
+            .then(async (found) => {
+                if (cancelled) return
+                setProduct(found)
+                if (found) {
+                    const related = await fetchProducts({ category: found.category, limit: 5, page: 1 }).catch(() => [])
+                    if (!cancelled) setRelatedProducts(related.filter(p => p.id !== found.id).slice(0, 4))
+                }
+            })
+            .catch(() => { if (!cancelled) setProduct(null) })
+            .finally(() => { if (!cancelled) setLoading(false) })
+        return () => { cancelled = true }
     }, [id])
 
     if (loading) {
@@ -104,17 +103,7 @@ const Product = () => {
                         {relatedProducts.map(relProduct => (
                             <ProductCard
                                 key={relProduct.id}
-                                product={{
-                                    id: relProduct.id,
-                                    name: relProduct.name,
-                                    price: relProduct.price,
-                                    originalPrice: relProduct.originalPrice,
-                                    image: relProduct.images[0],
-                                    rating: relProduct.rating,
-                                    reviews: relProduct.reviews,
-                                    badge: relProduct.badge,
-                                    isNew: relProduct.isNew
-                                }}
+                                product={relProduct}
                             />
                         ))}
                     </div>
