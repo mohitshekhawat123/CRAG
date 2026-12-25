@@ -26,6 +26,11 @@ The database is a **separate Supabase project created for CRAG** — do not reus
    npm install
    npx prisma migrate deploy
    npm run db:seed
+   # Create your admin account: set ADMIN_EMAIL / ADMIN_PASSWORD (min 10
+   # chars) in Backend/.env yourself, run this once, then remove
+   # ADMIN_PASSWORD from .env. Registration always creates CUSTOMERs;
+   # this script is the only way an ADMIN is created.
+   npm run db:seed:admin
    npm start              # http://localhost:5000, check /health and /ready
    ```
 
