@@ -22,8 +22,9 @@ const Cart = () => {
     const handleRemove = (item) => removeFromCart(item, item.attributes || {})
 
     const subtotal = cartSubtotal
-    const shipping = subtotal > 2000 || subtotal === 0 ? 0 : 150 // Free shipping over 2000
-    const tax = subtotal * 0.18 // 18% mock tax
+    // Same rule the server applies at checkout: free at/above ₹999,
+    // else ₹79. Prices include tax, so there is no tax line.
+    const shipping = subtotal >= 999 || subtotal === 0 ? 0 : 79
 
     const hasUnavailableItems = cartItems.some(item => item.inStock === false)
 
@@ -111,7 +112,6 @@ const Cart = () => {
                         <OrderSummary
                             subtotal={subtotal}
                             shipping={shipping}
-                            tax={tax}
                             hasUnavailableItems={hasUnavailableItems}
                         />
                     </div>
