@@ -29,6 +29,23 @@ model User {
   updatedAt     DateTime       @updatedAt
   cartItems     CartItem[]
   wishlistItems WishlistItem[]
+  refreshTokens RefreshToken[]
+}
+
+// One row per issued refresh token. Only the SHA-256 hash is stored, so a
+// database leak does not leak usable tokens. Rotation revokes the old row;
+// presenting a revoked token again revokes every session for that user.
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Category {
