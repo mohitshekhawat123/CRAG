@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import Layout from "../pages/Layout/Layout";
 import PrivateRoute from "../Auth/PrivateRoute";
+import AdminRoute from "../Auth/AdminRoute";
 
 // Provide a seamless fallback for chunk loading
 const PageLoader = () => (
@@ -28,6 +29,7 @@ const NewArrivals = React.lazy(() => import("../pages/NewArrivals/NewArrivals"))
 const Sale = React.lazy(() => import("../pages/Sale/Sale"));
 const Product = React.lazy(() => import("../pages/Product/Product"));
 const Wishlist = React.lazy(() => import("../pages/Wishlist/Wishlist"));
+const AdminDashboard = React.lazy(() => import("../pages/Admin/AdminDashboard"));
 
 const Suspended = ({ children }) => <Suspense fallback={<PageLoader />}>{children}</Suspense>;
 
@@ -53,6 +55,7 @@ const router = createBrowserRouter([
       { path: "sell", element: <PrivateRoute><Suspended><Sell /></Suspended></PrivateRoute> },
       { path: "cart", element: <PrivateRoute><Suspended><Cart /></Suspended></PrivateRoute> },
       { path: "wishlist", element: <PrivateRoute><Suspended><Wishlist /></Suspended></PrivateRoute> },
+      { path: "admin", element: <AdminRoute><Suspended><AdminDashboard /></Suspended></AdminRoute> },
     ],
   },
   { path: "/login", element: <Suspended><Login /></Suspended> },
