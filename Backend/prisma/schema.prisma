@@ -25,11 +25,29 @@ model User {
   passwordHash  String
   name          String?
   role          Role           @default(CUSTOMER)
+  isActive      Boolean        @default(true)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   cartItems     CartItem[]
   wishlistItems WishlistItem[]
   refreshTokens RefreshToken[]
+  auditLogs     AdminAuditLog[]
+}
+
+// Every admin mutation (product/category/user changes) is recorded here so
+// the store owner can see who changed what and when.
+model AdminAuditLog {
+  id        String   @id @default(cuid())
+  adminId   String
+  admin     User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  action    String
+  entity    String
+  entityId  String?
+  details   Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([adminId])
+  @@index([createdAt])
 }
 
 // One row per issued refresh token. Only the SHA-256 hash is stored, so a
