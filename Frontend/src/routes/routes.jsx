@@ -20,6 +20,8 @@ const Login = React.lazy(() => import("../Auth/Login"));
 const Register = React.lazy(() => import("../Auth/Register"));
 const Cart = React.lazy(() => import("../pages/Cart/Cart"));
 const Checkout = React.lazy(() => import("../pages/Checkout/Checkout"));
+const MyOrders = React.lazy(() => import("../pages/Orders/MyOrders"));
+const OrderDetail = React.lazy(() => import("../pages/Orders/OrderDetail"));
 
 const CategoriesOverview = React.lazy(() => import("../pages/CategoriesOverview/CategoriesOverview"));
 const Subcategories = React.lazy(() => import("../pages/Subcategories/Subcategories"));
@@ -62,6 +64,8 @@ const router = createBrowserRouter([
       { path: "sell", element: <PrivateRoute><Suspended><Sell /></Suspended></PrivateRoute> },
       { path: "cart", element: <PrivateRoute><Suspended><Cart /></Suspended></PrivateRoute> },
       { path: "checkout", element: <PrivateRoute><Suspended><Checkout /></Suspended></PrivateRoute> },
+      { path: "orders", element: <PrivateRoute><Suspended><MyOrders /></Suspended></PrivateRoute> },
+      { path: "orders/:id", element: <PrivateRoute><Suspended><OrderDetail /></Suspended></PrivateRoute> },
       { path: "wishlist", element: <PrivateRoute><Suspended><Wishlist /></Suspended></PrivateRoute> },
     ],
   },

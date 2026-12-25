@@ -128,6 +128,9 @@ const Header = () => {
 
           {isLoggedIn ? (
             <>
+              <Button variant="ghost" className="shrink-0 font-bold" asChild>
+                <Link to="/orders">Orders</Link>
+              </Button>
               {isAdmin && (
                 <Button variant="ghost" className="shrink-0 font-bold" asChild>
                   <Link to="/admin">Admin</Link>
@@ -207,6 +210,9 @@ const Header = () => {
             {isLoggedIn ? (
               <div className="flex flex-col gap-3">
                 <p className="truncate px-1 text-sm font-medium text-gray-600">{user.name || user.email}</p>
+                <Button variant="outline" className="w-full justify-center gap-2 h-14 rounded-2xl font-bold border-gray-200 text-[#111111] hover:bg-gray-50 active:scale-[0.98] transition-all" asChild>
+                  <Link to="/orders" onClick={() => setMobileMenuOpen(false)}>My Orders</Link>
+                </Button>
                 {isAdmin && (
                   <Button variant="default" className="w-full justify-center gap-2 h-14 rounded-2xl font-bold bg-[#111111] text-white hover:bg-black/90 active:scale-[0.98] transition-all" asChild>
                     <Link to="/admin" onClick={() => setMobileMenuOpen(false)}>Admin dashboard</Link>
