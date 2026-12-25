@@ -9,6 +9,12 @@ import {
   deleteAdminProduct,
   updateVariantStock,
 } from "../controllers/adminProductController.js";
+import {
+  listAdminCategories,
+  createAdminCategory,
+  updateAdminCategory,
+  deleteAdminCategory,
+} from "../controllers/categoryController.js";
 import { requireAuth, requireRole } from "../middlewares/authMiddleware.js";
 
 const router = express.Router();
@@ -27,5 +33,10 @@ router.put("/products/:id", updateAdminProduct);
 router.patch("/products/:id/status", updateProductStatus);
 router.delete("/products/:id", deleteAdminProduct);
 router.patch("/variants/:id/stock", updateVariantStock);
+
+router.get("/categories", listAdminCategories);
+router.post("/categories", createAdminCategory);
+router.put("/categories/:id", updateAdminCategory);
+router.delete("/categories/:id", deleteAdminCategory);
 
 export default router;
