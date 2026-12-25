@@ -2,7 +2,6 @@ import express from "express";
 import { connect } from "mongoose";
 import { config } from "dotenv";
 import cors from "cors";
-import bodyParser from "body-parser";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 
@@ -34,7 +33,7 @@ app.use(cors({
   },
   credentials: true
 }));
-app.use(express.json());
+app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
 
 
@@ -46,6 +45,23 @@ app.use("/api/products", productRoutes);
 
 app.get("/", (req, res) => {
   res.send("API is running...");
+});
+
+app.use((req, res) => {
+  res.status(404).json({ error: "Route not found" });
+});
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = err.message === "Not allowed by CORS" ? 403 : err.status || err.statusCode || 500;
+  if (status >= 500) {
+    console.error("Server error:", err.message);
+  }
+  res.status(status).json({
+    error: status >= 500 && process.env.NODE_ENV === "production"
+      ? "Internal server error"
+      : err.message || "Internal server error",
+  });
 });
 
 // Connect to MongoDB Atlas
