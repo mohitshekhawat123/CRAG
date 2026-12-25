@@ -20,10 +20,13 @@ export const requireAuth = async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
-      select: { id: true, email: true, name: true, role: true },
+      select: { id: true, email: true, name: true, role: true, isActive: true },
     });
     if (!user) {
       return res.status(401).json({ error: "Invalid or expired token." });
+    }
+    if (!user.isActive) {
+      return res.status(403).json({ error: "Account disabled" });
     }
     req.user = user;
     next();

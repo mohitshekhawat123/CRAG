@@ -126,7 +126,7 @@ export const loginUser = async (req, res) => {
     const isMatch = user
       ? await bcrypt.compare(password, user.passwordHash)
       : false;
-    if (!user || !isMatch) {
+    if (!user || !isMatch || !user.isActive) {
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
@@ -182,6 +182,15 @@ export const refreshToken = async (req, res) => {
       return res
         .status(401)
         .json({ error: "Session revoked. Please log in again." });
+    }
+
+    if (!stored.user.isActive) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: stored.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      clearAuthCookies(res);
+      return res.status(401).json({ error: "Account disabled" });
     }
 
     if (stored.expiresAt <= new Date()) {

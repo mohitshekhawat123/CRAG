@@ -1,5 +1,5 @@
 import express from "express";
-import { getAdminStats, listUsers, updateUserRole } from "../controllers/adminController.js";
+import { getAdminStats, listUsers, updateUserRole, updateUserStatus, listAuditLogs } from "../controllers/adminController.js";
 import {
   listAdminProducts,
   getAdminProduct,
@@ -25,6 +25,8 @@ router.use(requireAuth, requireRole("ADMIN"));
 router.get("/stats", getAdminStats);
 router.get("/users", listUsers);
 router.patch("/users/:id/role", updateUserRole);
+router.patch("/users/:id/status", updateUserStatus);
+router.get("/audit-logs", listAuditLogs);
 
 router.get("/products", listAdminProducts);
 router.get("/products/:id", getAdminProduct);
