@@ -10,7 +10,9 @@ const publicUser = (user) => ({
   createdAt: user.createdAt,
 });
 
-// Dashboard numbers. Orders/revenue join this once the orders phase lands.
+// Dashboard numbers. Revenue = sum of totalPaise over PAID orders
+// (COD orders become PAID on delivery), so cancelled/unpaid orders
+// never inflate it.
 export const getAdminStats = async (req, res) => {
   try {
     const [
@@ -25,6 +27,9 @@ export const getAdminStats = async (req, res) => {
       lowStock,
       archivedProducts,
       lowStockProducts,
+      orders,
+      pendingOrders,
+      revenue,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.user.count({ where: { role: "CUSTOMER" } }),
@@ -47,6 +52,12 @@ export const getAdminStats = async (req, res) => {
         orderBy: { stock: "asc" },
         take: 10,
       }),
+      prisma.order.count(),
+      prisma.order.count({ where: { status: "PENDING" } }),
+      prisma.order.aggregate({
+        where: { paymentStatus: "PAID" },
+        _sum: { totalPaise: true },
+      }),
     ]);
 
     res.status(200).json({
@@ -61,6 +72,10 @@ export const getAdminStats = async (req, res) => {
         totalStock: stock._sum.stock ?? 0,
         lowStock,
         archivedProducts,
+        orders,
+        pendingOrders,
+        revenuePaise: revenue._sum.totalPaise ?? 0,
+        revenue: (revenue._sum.totalPaise ?? 0) / 100,
       },
       lowStockProducts,
     });

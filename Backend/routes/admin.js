@@ -15,6 +15,7 @@ import {
   updateAdminCategory,
   deleteAdminCategory,
 } from "../controllers/categoryController.js";
+import { listAdminOrders, getAdminOrder, updateAdminOrderStatus, updateAdminOrderPayment } from "../controllers/adminOrderController.js";
 import { requireAuth, requireRole } from "../middlewares/authMiddleware.js";
 
 const router = express.Router();
@@ -40,5 +41,11 @@ router.get("/categories", listAdminCategories);
 router.post("/categories", createAdminCategory);
 router.put("/categories/:id", updateAdminCategory);
 router.delete("/categories/:id", deleteAdminCategory);
+
+
+router.get("/orders", listAdminOrders);
+router.get("/orders/:id", getAdminOrder);
+router.patch("/orders/:id/status", updateAdminOrderStatus);
+router.patch("/orders/:id/payment", updateAdminOrderPayment);
 
 export default router;
