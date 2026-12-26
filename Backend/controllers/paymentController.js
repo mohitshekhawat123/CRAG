@@ -1,10 +1,11 @@
 import prisma from "../lib/prisma.js";
 import { serializeOrder } from "../lib/orders.js";
-import { confirmPaidOrder } from "../lib/payments.js";
+import { confirmPaidOrder, failUnpaidOrder } from "../lib/payments.js";
 import {
   isOnlineEnabled,
   razorpayConfig,
   verifyCheckoutSignature,
+  verifyWebhookSignature,
 } from "../lib/razorpay.js";
 
 // GET /api/payments/config — public. Tells the frontend whether to show
@@ -65,5 +66,97 @@ export const verifyPayment = async (req, res) => {
   } catch (err) {
     console.error("verifyPayment error:", err.message);
     res.status(500).json({ error: "Failed to verify payment" });
+  }
+};
+
+// POST /api/payments/webhook — Razorpay server-to-server events.
+// Authoritative confirmation path: even if the customer's browser dies
+// after paying, this marks the order paid. Signature is HMAC over the
+// RAW body with the webhook secret; duplicate deliveries (Razorpay
+// retries) are deduped by provider event id and state checks.
+export const razorpayWebhook = async (req, res) => {
+  const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from("");
+  const signature = req.get("x-razorpay-signature");
+  if (!verifyWebhookSignature(rawBody, signature)) {
+    return res.status(400).json({ error: "Invalid webhook signature" });
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(rawBody.toString("utf8"));
+  } catch {
+    return res.status(400).json({ error: "Invalid webhook payload" });
+  }
+
+  const eventType = String(payload.event ?? "");
+  const entity = payload.payload?.payment?.entity ?? {};
+  const providerOrderId = entity.order_id ? String(entity.order_id) : null;
+  const providerPaymentId = entity.id ? String(entity.id) : null;
+  const eventId =
+    req.get("x-razorpay-event-id") ||
+    `${eventType}:${providerPaymentId ?? providerOrderId ?? "unknown"}`;
+
+  // Record first for dedupe; removed again if processing fails so
+  // Razorpay's retry is not swallowed.
+  try {
+    await prisma.paymentEvent.create({
+      data: { providerEventId: String(eventId), eventType, payload },
+    });
+  } catch (err) {
+    if (err.code === "P2002") {
+      return res.json({ received: true, duplicate: true });
+    }
+    console.error("webhook event store error:", err.message);
+    return res.status(500).json({ error: "Failed to record webhook event" });
+  }
+
+  try {
+    const handled = ["payment.captured", "order.paid", "payment.failed"];
+    if (!handled.includes(eventType) || !providerOrderId) {
+      return res.json({ received: true, ignored: true });
+    }
+    const payment = await prisma.payment.findUnique({
+      where: { providerOrderId },
+    });
+    if (!payment) return res.json({ received: true, ignored: true });
+
+    const rawEvent = {
+      event: eventType,
+      paymentId: providerPaymentId,
+      method: entity.method ?? null,
+      status: entity.status ?? null,
+    };
+
+    if (eventType === "payment.failed") {
+      await failUnpaidOrder({
+        orderId: payment.orderId,
+        providerOrderId,
+        providerPaymentId,
+        method: entity.method ?? null,
+        rawEvent,
+        note: "Online payment failed, order cancelled",
+      });
+    } else {
+      // Never confirm on a mismatched amount.
+      if (Number(entity.amount) !== payment.amountPaise) {
+        console.error("webhook amount mismatch for", providerOrderId);
+        return res.json({ received: true, ignored: true });
+      }
+      await confirmPaidOrder({
+        orderId: payment.orderId,
+        providerOrderId,
+        providerPaymentId,
+        method: entity.method ?? null,
+        rawEvent,
+        note: "Online payment confirmed (webhook)",
+      });
+    }
+    res.json({ received: true });
+  } catch (err) {
+    console.error("razorpayWebhook error:", err.message);
+    await prisma.paymentEvent
+      .deleteMany({ where: { providerEventId: String(eventId) } })
+      .catch(() => {});
+    res.status(500).json({ error: "Failed to process webhook" });
   }
 };

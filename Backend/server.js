@@ -38,6 +38,9 @@ app.use(cors({
   },
   credentials: true
 }));
+// Webhook signature is computed over the raw body, so this route gets
+// a raw parser BEFORE the JSON parser touches anything.
+app.use("/api/payments/webhook", express.raw({ type: "application/json", limit: "100kb" }));
 app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
 
