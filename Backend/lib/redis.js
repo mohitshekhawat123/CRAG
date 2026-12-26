@@ -9,6 +9,7 @@ function connect() {
   try {
     if (!["redis:", "rediss:"].includes(new URL(url).protocol)) return null;
     const client = new Redis(url, {
+      keyPrefix: process.env.REDIS_PREFIX || "",
       connectTimeout: 1500, commandTimeout: 400, enableOfflineQueue: false,
       maxRetriesPerRequest: 0, retryStrategy: n => Math.min(n * 500, 10000),
     });

@@ -100,6 +100,10 @@ app.use((err, req, res, next) => {
   });
 });
 
-app.listen(PORT, () => {
-  log("info", "listening", { port: Number(PORT) });
+const server = app.listen(Number(PORT), process.env.HOST || undefined, error => {
+  if (error) {
+    log("error", "listen failed", { code: error.code });
+    process.exit(1);
+  }
+  log("info", "listening", { port: server.address().port });
 });
