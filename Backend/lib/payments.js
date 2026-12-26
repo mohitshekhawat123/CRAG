@@ -110,3 +110,34 @@ export const failUnpaidOrder = async ({
     return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
   });
 };
+
+// Cancels PENDING online orders whose payment window has passed and
+// restores their reserved stock. Paid orders are never touched.
+// Run via npm run payments:expire, the admin endpoint, or cron later.
+export const expireUnpaidOrders = async (now = new Date()) => {
+  const stale = await prisma.order.findMany({
+    where: {
+      paymentMethod: "RAZORPAY",
+      status: "PENDING",
+      paymentStatus: { not: "PAID" },
+      paymentExpiresAt: { lt: now },
+    },
+    select: { id: true, orderNumber: true },
+  });
+  const expired = [];
+  for (const { id, orderNumber } of stale) {
+    const result = await failUnpaidOrder({
+      orderId: id,
+      providerOrderId: null,
+      note: "Payment window expired, order cancelled",
+    });
+    if (result?.status === "CANCELLED") {
+      await prisma.payment.updateMany({
+        where: { orderId: id, status: "CREATED" },
+        data: { status: "FAILED" },
+      });
+      expired.push(orderNumber);
+    }
+  }
+  return expired;
+};

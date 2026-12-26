@@ -1,6 +1,11 @@
 import prisma from "../lib/prisma.js";
 import { serializeOrder } from "../lib/orders.js";
-import { confirmPaidOrder, failUnpaidOrder } from "../lib/payments.js";
+import {
+  attachRazorpayPayment,
+  razorpayCheckoutPayload,
+  PAYMENT_WINDOW_MS,
+} from "./orderController.js";
+import { confirmPaidOrder, failUnpaidOrder, expireUnpaidOrders } from "../lib/payments.js";
 import {
   isOnlineEnabled,
   razorpayConfig,
@@ -158,5 +163,64 @@ export const razorpayWebhook = async (req, res) => {
       .deleteMany({ where: { providerEventId: String(eventId) } })
       .catch(() => {});
     res.status(500).json({ error: "Failed to process webhook" });
+  }
+};
+
+// POST /api/orders/:id/payment/retry (auth, owner)
+// Fresh Razorpay order for an unpaid PENDING online order (modal
+// dismissed/failed earlier). Stock is still reserved while PENDING, so
+// retry just extends the payment window. Cancelled/expired-swept
+// orders must be placed again.
+export const retryPayment = async (req, res) => {
+  try {
+    const order = await prisma.order.findFirst({
+      where: { id: req.params.id, userId: req.user.id },
+    });
+    if (!order) return res.status(404).json({ error: "Order not found" });
+    if (order.paymentMethod !== "RAZORPAY") {
+      return res.status(400).json({ error: "Order was not placed with online payment" });
+    }
+    if (order.paymentStatus === "PAID") {
+      return res.status(400).json({ error: "Order is already paid" });
+    }
+    if (order.status !== "PENDING") {
+      return res.status(400).json({
+        error: "This order can no longer be paid. Please place a new order.",
+      });
+    }
+    if (!isOnlineEnabled()) {
+      return res.status(503).json({ error: "Online payments not configured" });
+    }
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { paymentExpiresAt: new Date(Date.now() + PAYMENT_WINDOW_MS) },
+    });
+    const withPayment = await attachRazorpayPayment(order);
+    res.json({
+      order: serializeOrder(withPayment),
+      payment: razorpayCheckoutPayload(withPayment),
+    });
+  } catch (err) {
+    console.error("retryPayment error:", err.message);
+    res.status(err.status || 500).json({
+      error: err.status ? err.message : "Failed to restart payment",
+    });
+  }
+};
+
+// POST /api/admin/orders/expire-unpaid (admin)
+// Manual trigger for the same sweep the payments:expire script runs.
+export const expireUnpaidAdmin = async (req, res) => {
+  try {
+    const expired = await expireUnpaidOrders();
+    const { logAdminAction } = await import("../lib/audit.js");
+    await logAdminAction(req.user.id, "order.expire_unpaid", "Order", null, {
+      expiredCount: expired.length,
+      orderNumbers: expired,
+    });
+    res.json({ expiredCount: expired.length, orderNumbers: expired });
+  } catch (err) {
+    console.error("expireUnpaidAdmin error:", err.message);
+    res.status(500).json({ error: "Failed to expire unpaid orders" });
   }
 };

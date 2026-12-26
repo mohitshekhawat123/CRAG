@@ -13,7 +13,8 @@
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "db:seed:admin": "node prisma/seedAdmin.js",
-    "db:seed:demo": "node prisma/seedDemo.js"
+    "db:seed:demo": "node prisma/seedDemo.js",
+    "payments:expire": "node scripts/expireUnpaidPayments.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
