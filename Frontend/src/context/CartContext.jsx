@@ -37,6 +37,7 @@ export const CartProvider = ({ children }) => {
     const [cartItems, setCartItems] = useState([])
     const [toastState, setToastState] = useState({ visible: false, message: "" })
     const mergedForRef = useRef(null)
+    const cartVersion = useRef(0)
 
     const showToast = (message) => {
         setToastState({ visible: true, message })
@@ -44,10 +45,12 @@ export const CartProvider = ({ children }) => {
     }
 
     const loadAccountCart = useCallback(async () => {
+        const version = ++cartVersion.current
         const res = await customFetch("/api/cart")
         if (!res.ok) return
         const data = await res.json()
-        setCartItems(await hydrate(data.cart || []))
+        const items = await hydrate(data.cart || [])
+        if (version === cartVersion.current) setCartItems(items)
     }, [])
 
     // Guest cart lives in localStorage; on login it merges into the
@@ -155,9 +158,23 @@ export const CartProvider = ({ children }) => {
         await loadAccountCart()
     }
 
+    useEffect(() => {
+        if (!user) return
+        const sync = (event) => {
+            if (event.key === 'crag_checkout') loadAccountCart().catch(console.error)
+        }
+        window.addEventListener('storage', sync)
+        return () => window.removeEventListener('storage', sync)
+    }, [user, loadAccountCart])
+
     const clearCart = () => {
+        cartVersion.current++
         if (!user) writeGuest([])
         setCartItems([])
+        if (user) {
+            try { localStorage.setItem('crag_checkout', String(Date.now())) } catch { /* Storage disabled */ }
+            loadAccountCart().catch(console.error)
+        }
     }
 
     const removeUnavailableItems = () => {

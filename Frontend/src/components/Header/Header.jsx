@@ -84,7 +84,7 @@ const Header = () => {
                   <Link to={item.path}>
                     <NavigationMenuLink
                       active={location.pathname === item.path}
-                      className={`${navigationMenuTriggerStyle()} ${location.pathname === item.path
+                      className={`${navigationMenuTriggerStyle()} lg:max-xl:!px-2 ${location.pathname === item.path
                         ? '!bg-black !text-white hover:!bg-gray-800'
                         : 'text-gray-500 hover:text-black font-medium'
                         }`}
@@ -99,7 +99,7 @@ const Header = () => {
         </div>
 
         {/* Right: Search Bar & User Actions */}
-        <div className="hidden lg:flex lg:flex-1 items-center justify-end gap-2 md:gap-4">
+        <div className="hidden lg:flex lg:flex-1 items-center justify-end gap-1 xl:gap-2 2xl:gap-4">
           <SearchBar isMobile={false} />
 
           <Button variant="ghost" size="icon" className="shrink-0 relative" asChild>

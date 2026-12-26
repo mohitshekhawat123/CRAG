@@ -23,7 +23,7 @@ const SearchBar = ({ isMobile = false }) => {
         try {
             const saved = localStorage.getItem('crag_recent_searches')
             if (saved) setRecentSearches(JSON.parse(saved))
-        } catch (e) { console.error('Failed to load recent searches') }
+        } catch { console.error('Failed to load recent searches') }
     }, [])
 
     // Handle outside clicks to close dropdown
@@ -115,23 +115,25 @@ const SearchBar = ({ isMobile = false }) => {
     }
 
     return (
-        <div className={`relative w-full ${isMobile ? 'max-w-none' : 'max-w-[200px] xl:max-w-[250px] mr-2'}`} ref={wrapperRef}>
+        <div className={`relative w-full ${isMobile ? 'max-w-none' : 'min-w-32 max-w-[200px] xl:max-w-[250px] mr-2'}`} ref={wrapperRef}>
             <Search className={`absolute left-3 ${isMobile ? 'top-3.5' : 'top-2.5'} h-4 w-4 ${isFocused ? 'text-[#111111]' : 'text-gray-400'} transition-colors duration-200 z-40`} />
 
             <Input
                 ref={inputRef}
                 type="text"
-                placeholder="Search for products..."
+                aria-label="Search products"
+                placeholder={isMobile ? "Search products" : "Search"}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onFocus={() => setIsFocused(true)}
                 onKeyDown={onKeyDown}
-                className={`w-full rounded-xl pl-10 pr-10 focus-visible:ring-1 focus-visible:ring-gray-300 focus-visible:border-gray-300 bg-[#f8f8f8] border-gray-200 ${isMobile ? 'h-11 text-base' : 'h-9 text-sm'} relative z-30 transition-all`}
+                className={`w-full rounded-xl pl-10 ${query ? 'pr-10' : 'pr-3'} focus-visible:ring-1 focus-visible:ring-gray-300 focus-visible:border-gray-300 bg-[#f8f8f8] border-gray-200 ${isMobile ? 'h-11 text-base' : 'h-9 text-sm'} relative z-30 transition-colors`}
             />
 
             {/* Clear Button */}
             {query && (
                 <button
+                    aria-label="Clear search"
                     onClick={() => {
                         setQuery('')
                         inputRef.current?.focus()
@@ -144,7 +146,7 @@ const SearchBar = ({ isMobile = false }) => {
 
             {/* Dropdown Menu Overlay */}
             {isFocused && (
-                <div className={`absolute left-0 mt-2 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden z-50 ${isMobile ? 'w-full' : 'w-[300px] lg:w-[350px]'}`}>
+                <div className={`absolute right-0 mt-2 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden z-50 ${isMobile ? 'w-full' : 'w-[350px]'}`}>
 
                     {/* Searching State */}
                     {query.trim() !== debouncedQuery.trim() && (

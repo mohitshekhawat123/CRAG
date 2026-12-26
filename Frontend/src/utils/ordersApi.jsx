@@ -30,6 +30,10 @@ export const StatusBadge = ({ status }) => (
 export async function apiJson(path, options = {}) {
   const res = await customFetch(path, options);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) {
+    const error = new Error(data.error || `Request failed (${res.status})`);
+    error.order = data.order;
+    throw error;
+  }
   return data;
 }

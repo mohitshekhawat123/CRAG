@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Banknote, CheckCircle2, CreditCard, MapPin, Plus, ShieldCheck, Truck } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import {
@@ -37,7 +37,11 @@ const Checkout = () => {
   const [placedOrder, setPlacedOrder] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState("COD");
   const [onlineEnabled, setOnlineEnabled] = useState(false);
-  const [unpaidOrder, setUnpaidOrder] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const orderId = params.get("order");
+  const order = placedOrder?.id === orderId ? placedOrder : null;
+  const pending = orderId && (!order || (order.paymentMethod === "RAZORPAY" &&
+    order.paymentStatus !== "PAID" && order.status === "PENDING"));
   const idempotencyKeyRef = useRef(crypto.randomUUID());
 
   const shipping = shippingFor(cartSubtotal);
@@ -61,6 +65,32 @@ const Checkout = () => {
     })();
   }, []);
 
+  // Recover from a missed callback, delayed webhook or a page reload.
+  useEffect(() => {
+    if (!pending) return;
+    let stopped = false;
+    let timer;
+    let attempts = 0;
+    const check = async () => {
+      try {
+        const data = await apiJson(`/api/orders/${encodeURIComponent(orderId)}`);
+        if (!stopped && data.order?.id === orderId) setPlacedOrder(data.order);
+      } catch {
+        if (!stopped) setError("Could not refresh payment status. Check My Orders before paying again.");
+      }
+      if (!stopped && ++attempts < 20) timer = setTimeout(check, 3000);
+    };
+    check();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [orderId, pending, placing]);
+
+  const showOrder = (saved) => {
+    setPlacedOrder(saved);
+    setParams({ order: saved.id }, { replace: true });
+    clearCart();
+    window.scrollTo(0, 0);
+  };
+
   const placeOrder = async () => {
     if (placing) return;
     setError("");
@@ -78,24 +108,17 @@ const Checkout = () => {
         headers: { "Idempotency-Key": idempotencyKeyRef.current },
         body: JSON.stringify(body),
       });
-      clearCart();
-      if (paymentMethod === "RAZORPAY" && data.payment) {
-        try {
-          const verified = await openRazorpayCheckout({
-            payment: data.payment,
-            orderId: data.order.id,
-            user,
-          });
-          setPlacedOrder(verified);
-        } catch (payErr) {
-          // Order exists and stock is reserved for 30 minutes.
-          setUnpaidOrder(data.order);
-          setError(payErr.message);
-        }
-      } else {
-        setPlacedOrder(data.order);
+      showOrder(data.order);
+      if (data.payment && data.order.paymentStatus !== "PAID") {
+        const verified = await openRazorpayCheckout({
+          payment: data.payment,
+          orderId: data.order.id,
+          user,
+        });
+        setPlacedOrder(verified);
       }
     } catch (err) {
+      if (err.order?.id) showOrder(err.order);
       setError(err.message);
       // A failed attempt may still have created the order server-side;
       // keeping the same key makes the retry return that order instead
@@ -109,7 +132,24 @@ const Checkout = () => {
     }
   };
 
-  if (placedOrder) {
+  if (pending || order?.status === "CANCELLED") {
+    return (
+      <div className="min-h-[70vh] bg-[#f8f8f8] flex items-center justify-center p-4">
+        <div className="bg-white max-w-lg w-full rounded-3xl p-10 text-center shadow-sm" role="status">
+          <h1 className="text-2xl font-bold mb-3">
+            {order?.status === "CANCELLED" ? "Order cancelled" : order ? "Payment pending" : "Checking order status"}
+          </h1>
+          {order && <p className="mb-4">Order {order.orderNumber} · {formatRupees(order.total)}</p>}
+          {error && <p className="mb-4 text-sm text-amber-800">{error}</p>}
+          <Link className="font-bold underline" to={order ? `/orders/${order.id}` : "/orders"}>
+            {order ? "View order and payment status" : "My orders"}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (order) {
     return (
       <div className="min-h-[70vh] bg-[#f8f8f8] flex items-center justify-center p-4">
         <div className="bg-white max-w-lg w-full rounded-3xl p-10 text-center shadow-sm border border-gray-100">
@@ -131,7 +171,7 @@ const Checkout = () => {
               to={`/orders/${placedOrder.id}`}
               className="rounded-xl bg-[#111111] px-6 py-3.5 text-sm font-bold text-white hover:bg-black/90"
             >
-              Track order
+              Track your order
             </Link>
             <Link
               to="/products"
@@ -145,7 +185,7 @@ const Checkout = () => {
     );
   }
 
-  if (cartItems.length === 0 && !unpaidOrder) {
+  if (cartItems.length === 0) {
     return (
       <div className="min-h-[70vh] bg-[#f8f8f8] flex items-center justify-center p-4">
         <div className="bg-white max-w-lg w-full rounded-3xl p-10 text-center shadow-sm border border-gray-100">
@@ -170,16 +210,6 @@ const Checkout = () => {
         <h1 className="text-3xl md:text-4xl font-extrabold text-[#111111] mb-10 tracking-tight">
           Checkout
         </h1>
-        {unpaidOrder && (
-          <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-medium text-amber-800">
-            Order <span className="font-bold">{unpaidOrder.orderNumber}</span> is placed but
-            unpaid. Stock is reserved for 30 minutes —{" "}
-            <Link to={`/orders/${unpaidOrder.id}`} className="font-bold underline">
-              pay now from your order page
-            </Link>
-            .
-          </div>
-        )}
         <div className="flex flex-col lg:flex-row gap-8 items-start">
           <div className="w-full lg:w-[62%] space-y-6">
             {/* Delivery address */}

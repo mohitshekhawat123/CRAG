@@ -29,6 +29,8 @@ export async function openRazorpayCheckout({ payment, orderId, user }) {
   if (!loaded) throw new Error("Could not load the payment window. Check your connection and retry.");
 
   return new Promise((resolve, reject) => {
+    let verifying = false;
+    let failure;
     const rzp = new window.Razorpay({
       key: payment.keyId,
       amount: payment.amountPaise,
@@ -42,10 +44,12 @@ export async function openRazorpayCheckout({ payment, orderId, user }) {
       },
       theme: { color: "#111111" },
       modal: {
-        ondismiss: () =>
-          reject(new Error("Payment window closed. Your order is saved — pay from My Orders within 30 minutes.")),
+        ondismiss: () => {
+          if (!verifying) reject(new Error(failure || "Payment window closed. Check your order before retrying."));
+        },
       },
       handler: async (response) => {
+        verifying = true;
         try {
           const data = await apiJson("/api/payments/verify", {
             method: "POST",
@@ -56,23 +60,22 @@ export async function openRazorpayCheckout({ payment, orderId, user }) {
               razorpay_signature: response.razorpay_signature,
             }),
           });
+          if (data.order?.id !== orderId || data.order.paymentStatus !== "PAID") {
+            throw new Error("Confirmation pending");
+          }
           resolve(data.order);
         } catch (err) {
           reject(
             new Error(
-              `Payment verification failed (${err.message}). If money was deducted, it will be confirmed automatically or refunded by Razorpay.`
+              `Payment verification failed (${err.message}). Check the order status before paying again.`
             )
           );
         }
       },
     });
     rzp.on("payment.failed", (response) => {
-      reject(
-        new Error(
-          response?.error?.description ||
-            "Payment failed. Your order is saved — retry from My Orders."
-        )
-      );
+      // A retry inside the same modal can still succeed.
+      failure = response?.error?.description || "Payment failed. Check your order before retrying.";
     });
     rzp.open();
   });
