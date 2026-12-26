@@ -1,18 +1,19 @@
 import React, { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard, Package, FolderTree, Users, ScrollText, ClipboardList,
+  Activity, LayoutDashboard, Package, FolderTree, Users, ScrollText, ClipboardList,
   Store, LogOut, Menu, X, ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 
 const NAV = [
-  { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/admin/orders", label: "Orders", icon: ClipboardList },
-  { to: "/admin/products", label: "Products", icon: Package },
-  { to: "/admin/categories", label: "Categories", icon: FolderTree },
-  { to: "/admin/users", label: "Users", icon: Users },
-  { to: "/admin/audit-logs", label: "Audit Log", icon: ScrollText },
+  { to: "/admin", label: "Dashboard", icon: <LayoutDashboard size={20} />, end: true },
+  { to: "/admin/orders", label: "Orders", icon: <ClipboardList size={20} /> },
+  { to: "/admin/products", label: "Products", icon: <Package size={20} /> },
+  { to: "/admin/categories", label: "Categories", icon: <FolderTree size={20} /> },
+  { to: "/admin/users", label: "Users", icon: <Users size={20} /> },
+  { to: "/admin/system", label: "System Health", icon: <Activity size={20} /> },
+  { to: "/admin/audit-logs", label: "Audit Log", icon: <ScrollText size={20} /> },
 ];
 
 // Real admin shell: sidebar navigation + topbar, separate from the
@@ -37,7 +38,7 @@ const AdminLayout = () => {
         </div>
       </div>
       <nav className="flex-1 space-y-1 px-3">
-        {NAV.map(({ to, label, icon: Icon, end }) => (
+        {NAV.map(({ to, label, icon, end }) => (
           <NavLink
             key={to}
             to={to}
@@ -49,7 +50,7 @@ const AdminLayout = () => {
               }`
             }
           >
-            <Icon className="h-5 w-5" />
+            {icon}
             {label}
           </NavLink>
         ))}

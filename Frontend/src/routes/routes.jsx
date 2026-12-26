@@ -33,6 +33,7 @@ const Sale = React.lazy(() => import("../pages/Sale/Sale"));
 const Product = React.lazy(() => import("../pages/Product/Product"));
 const Wishlist = React.lazy(() => import("../pages/Wishlist/Wishlist"));
 const AdminLayout = React.lazy(() => import("../pages/Admin/AdminLayout"));
+const AdminSystem = React.lazy(() => import("../pages/Admin/AdminSystem"));
 const AdminDashboard = React.lazy(() => import("../pages/Admin/AdminDashboard"));
 const AdminProducts = React.lazy(() => import("../pages/Admin/AdminProducts"));
 const AdminProductForm = React.lazy(() => import("../pages/Admin/AdminProductForm"));
@@ -80,6 +81,7 @@ const router = createBrowserRouter([
       { path: "products/:id/edit", element: <Suspended><AdminProductForm /></Suspended> },
       { path: "categories", element: <Suspended><AdminCategories /></Suspended> },
       { path: "users", element: <Suspended><AdminUsers /></Suspended> },
+      { path: "system", element: <Suspended><AdminSystem /></Suspended> },
       { path: "audit-logs", element: <Suspended><AdminAuditLogs /></Suspended> },
       { path: "orders", element: <Suspended><AdminOrders /></Suspended> },
     ],

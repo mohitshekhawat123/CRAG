@@ -1,3 +1,4 @@
+import { getSystem } from "../controllers/systemController.js";
 import express from "express";
 import { getAdminStats, listUsers, updateUserRole, updateUserStatus, listAuditLogs } from "../controllers/adminController.js";
 import {
@@ -24,6 +25,7 @@ const router = express.Router();
 // Every admin route: logged in AND role ADMIN, checked server-side.
 router.use(requireAuth, requireRole("ADMIN"));
 
+router.get("/system", getSystem);
 router.get("/stats", getAdminStats);
 router.get("/users", listUsers);
 router.patch("/users/:id/role", updateUserRole);
