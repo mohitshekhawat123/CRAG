@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Banknote, CheckCircle2, MapPin, Plus, ShieldCheck, Truck } from "lucide-react";
+import { Banknote, CheckCircle2, CreditCard, MapPin, Plus, ShieldCheck, Truck } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import {
   apiJson,
@@ -8,6 +8,8 @@ import {
   shippingFor,
   FREE_SHIPPING_THRESHOLD,
 } from "../../utils/ordersApi.jsx";
+import { openRazorpayCheckout } from "../../utils/razorpay.jsx";
+import { useAuth } from "../../context/AuthContext";
 
 const EMPTY_FORM = {
   fullName: "", phone: "", line1: "", line2: "",
@@ -17,12 +19,14 @@ const EMPTY_FORM = {
 const inputCls =
   "w-full rounded-xl border border-gray-200 bg-[#f8f8f8] px-4 py-3 text-sm font-medium text-[#111111] outline-none focus:border-[#111111]";
 
-// Checkout: pick a saved address or add a new one, pay Cash on Delivery.
+// Checkout: pick a saved address or add a new one, pay COD or online
+// via Razorpay (UPI/cards/netbanking) when the server enables it.
 // Totals shown here are display-only; the server recalculates from the
 // cart in paise. One Idempotency-Key per checkout attempt makes double
 // clicks / retries safe.
 const Checkout = () => {
   const { cartItems, cartSubtotal, clearCart } = useCart();
+  const { user } = useAuth();
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -31,6 +35,9 @@ const Checkout = () => {
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
   const [placedOrder, setPlacedOrder] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState("COD");
+  const [onlineEnabled, setOnlineEnabled] = useState(false);
+  const [unpaidOrder, setUnpaidOrder] = useState(null);
   const idempotencyKeyRef = useRef(crypto.randomUUID());
 
   const shipping = shippingFor(cartSubtotal);
@@ -38,6 +45,9 @@ const Checkout = () => {
   const awayFromFree = FREE_SHIPPING_THRESHOLD - cartSubtotal;
 
   useEffect(() => {
+    apiJson("/api/payments/config")
+      .then((cfg) => setOnlineEnabled(Boolean(cfg.onlineEnabled)))
+      .catch(() => setOnlineEnabled(false));
     (async () => {
       try {
         const data = await apiJson("/api/addresses");
@@ -61,15 +71,30 @@ const Checkout = () => {
     setPlacing(true);
     try {
       const body = showForm
-        ? { address: form, saveAddress, paymentMethod: "COD" }
-        : { addressId: selectedAddressId, paymentMethod: "COD" };
+        ? { address: form, saveAddress, paymentMethod }
+        : { addressId: selectedAddressId, paymentMethod };
       const data = await apiJson("/api/orders", {
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKeyRef.current },
         body: JSON.stringify(body),
       });
-      setPlacedOrder(data.order);
       clearCart();
+      if (paymentMethod === "RAZORPAY" && data.payment) {
+        try {
+          const verified = await openRazorpayCheckout({
+            payment: data.payment,
+            orderId: data.order.id,
+            user,
+          });
+          setPlacedOrder(verified);
+        } catch (payErr) {
+          // Order exists and stock is reserved for 30 minutes.
+          setUnpaidOrder(data.order);
+          setError(payErr.message);
+        }
+      } else {
+        setPlacedOrder(data.order);
+      }
     } catch (err) {
       setError(err.message);
       // A failed attempt may still have created the order server-side;
@@ -97,7 +122,9 @@ const Checkout = () => {
             <span className="font-bold text-[#111111]">{placedOrder.orderNumber}</span>
           </p>
           <p className="text-[#6b7280] mb-8">
-            Pay {formatRupees(placedOrder.total)} in cash when your order arrives.
+            {placedOrder.paymentStatus === "PAID"
+              ? `Paid online — ${formatRupees(placedOrder.total)}. We will confirm and ship your order soon.`
+              : `Pay ${formatRupees(placedOrder.total)} in cash when your order arrives.`}
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link
@@ -118,7 +145,7 @@ const Checkout = () => {
     );
   }
 
-  if (cartItems.length === 0) {
+  if (cartItems.length === 0 && !unpaidOrder) {
     return (
       <div className="min-h-[70vh] bg-[#f8f8f8] flex items-center justify-center p-4">
         <div className="bg-white max-w-lg w-full rounded-3xl p-10 text-center shadow-sm border border-gray-100">
@@ -143,6 +170,16 @@ const Checkout = () => {
         <h1 className="text-3xl md:text-4xl font-extrabold text-[#111111] mb-10 tracking-tight">
           Checkout
         </h1>
+        {unpaidOrder && (
+          <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-medium text-amber-800">
+            Order <span className="font-bold">{unpaidOrder.orderNumber}</span> is placed but
+            unpaid. Stock is reserved for 30 minutes —{" "}
+            <Link to={`/orders/${unpaidOrder.id}`} className="font-bold underline">
+              pay now from your order page
+            </Link>
+            .
+          </div>
+        )}
         <div className="flex flex-col lg:flex-row gap-8 items-start">
           <div className="w-full lg:w-[62%] space-y-6">
             {/* Delivery address */}
@@ -241,15 +278,45 @@ const Checkout = () => {
               <h2 className="flex items-center gap-2 text-xl font-bold text-[#111111] mb-5">
                 <Banknote className="w-5 h-5" /> Payment method
               </h2>
-              <label className="flex cursor-pointer gap-3 rounded-xl border border-[#111111] bg-[#f8f8f8] p-4">
-                <input type="radio" name="payment" checked readOnly className="mt-1 accent-black" />
-                <span className="text-sm">
-                  <span className="font-bold text-[#111111]">Cash on Delivery</span>
-                  <span className="block text-[#6b7280] mt-1">
-                    Pay in cash when your order is delivered. Online payments coming soon.
+              <div className="space-y-3">
+                <label className={`flex cursor-pointer gap-3 rounded-xl border p-4 transition ${paymentMethod === "COD" ? "border-[#111111] bg-[#f8f8f8]" : "border-gray-200 hover:border-gray-300"}`}>
+                  <input
+                    type="radio"
+                    name="payment"
+                    checked={paymentMethod === "COD"}
+                    onChange={() => setPaymentMethod("COD")}
+                    className="mt-1 accent-black"
+                  />
+                  <span className="text-sm">
+                    <span className="flex items-center gap-2 font-bold text-[#111111]">
+                      <Banknote className="w-4 h-4" /> Cash on Delivery
+                    </span>
+                    <span className="block text-[#6b7280] mt-1">
+                      Pay in cash when your order is delivered.
+                    </span>
                   </span>
-                </span>
-              </label>
+                </label>
+                <label className={`flex gap-3 rounded-xl border p-4 transition ${onlineEnabled ? "cursor-pointer" : "cursor-not-allowed opacity-50"} ${paymentMethod === "RAZORPAY" ? "border-[#111111] bg-[#f8f8f8]" : "border-gray-200 hover:border-gray-300"}`}>
+                  <input
+                    type="radio"
+                    name="payment"
+                    disabled={!onlineEnabled}
+                    checked={paymentMethod === "RAZORPAY"}
+                    onChange={() => setPaymentMethod("RAZORPAY")}
+                    className="mt-1 accent-black"
+                  />
+                  <span className="text-sm">
+                    <span className="flex items-center gap-2 font-bold text-[#111111]">
+                      <CreditCard className="w-4 h-4" /> Pay online
+                    </span>
+                    <span className="block text-[#6b7280] mt-1">
+                      {onlineEnabled
+                        ? "UPI, cards and netbanking via Razorpay. Secure payment window opens after placing the order."
+                        : "Online payments are not enabled yet."}
+                    </span>
+                  </span>
+                </label>
+              </div>
             </section>
           </div>
 
@@ -312,11 +379,17 @@ const Checkout = () => {
               disabled={placing}
               className="w-full rounded-xl bg-[#111111] py-4 text-base font-bold text-white hover:bg-black/90 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {placing ? "Placing order…" : `Place order • ${formatRupees(total)}`}
+              {placing
+                ? "Placing order…"
+                : paymentMethod === "RAZORPAY"
+                  ? `Pay ${formatRupees(total)} online`
+                  : `Place order • ${formatRupees(total)}`}
             </button>
             <p className="mt-4 flex items-center justify-center gap-2 text-xs font-medium text-gray-400">
               <ShieldCheck className="w-4 h-4 text-green-600" />
-              Cash on delivery — pay only when it arrives
+              {paymentMethod === "RAZORPAY"
+                ? "Payments secured by Razorpay"
+                : "Cash on delivery — pay only when it arrives"}
             </p>
           </aside>
         </div>
