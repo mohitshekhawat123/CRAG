@@ -67,10 +67,10 @@ The storefront (home, shop, search, product pages, cart, wishlist) reads
 from the same API, so admin changes reflect on the shop instantly.
 Product images are URL-based for now; file-upload storage is a later phase.
 
-## Orders & Checkout (Phase 4 — Cash on Delivery)
+## Orders & Checkout (Phases 4–5 — COD + Razorpay)
 
-Online payment (Razorpay) is the next phase; checkout currently places
-**Cash on Delivery** orders.
+Checkout places **Cash on Delivery** orders, and **online orders via
+Razorpay** (UPI/cards/netbanking) when Razorpay keys are configured.
 
 - **Money:** integer paise everywhere, always calculated server-side from
   the cart. Frontend totals are display-only. Prices include tax (no
@@ -89,10 +89,43 @@ Online payment (Razorpay) is the next phase; checkout currently places
   payment status `PAID`. Revenue in admin stats = sum of PAID orders.
 - **Snapshots:** order items copy product name/SKU/image/price at
   checkout, so later product edits/deletes never rewrite history.
+- **Online payment flow:** checkout creates the order `PENDING`/unpaid
+  with stock reserved for **30 minutes** (`paymentExpiresAt`), the server
+  creates a Razorpay order for the exact total, and the frontend opens
+  Razorpay Checkout. Success is confirmed two ways — signature verify
+  (`POST /api/payments/verify`, fast path) and the signed webhook
+  (`POST /api/payments/webhook`, authoritative) — both idempotent, both
+  checking amount and HMAC signature. The browser callback alone is
+  never trusted. Unpaid orders can retry from My Orders ("Pay now");
+  after the window, `npm run payments:expire` (or the admin endpoint
+  `POST /api/admin/orders/expire-unpaid`) cancels them and restores
+  stock. A `payment.failed` webhook cancels + restores immediately.
+- **Refunds:** not automated yet. Cancelling a PAID online order is
+  blocked (400) so stock/money never diverge; refund manually from the
+  Razorpay Dashboard if ever needed.
 - **Demo data (optional):** set `SEED_DEMO_DATA=true` in `Backend/.env`
   and run `npm run db:seed:demo` to create a demo customer + 3 sample
   orders for showing the UI. **Demo only — never enable on a
   buyer/production database.**
+
+### Razorpay test setup (store owner does this)
+
+1. Create a Razorpay account, stay in **Test Mode**.
+2. Dashboard → Settings → API Keys → generate test keys. Put them in
+   `Backend/.env` yourself (never in chat, frontend, or git):
+   `RAZORPAY_KEY_ID=rzp_test_...`, `RAZORPAY_KEY_SECRET=...`.
+   Restart the backend; checkout's "Pay online" option enables itself.
+3. Test payments: UPI `success@razorpay`, card `4111 1111 1111 1111`
+   (any future expiry/CVV). Failure UPI: `failure@razorpay`.
+4. Webhook (needs a public backend URL, so after deployment):
+   Dashboard → Settings → Webhooks → add
+   `https://<your-backend>/api/payments/webhook`, events
+   `payment.captured`, `payment.failed`, `order.paid`, set a secret and
+   put it in `Backend/.env` as `RAZORPAY_WEBHOOK_SECRET`.
+5. Without keys, online checkout returns 503 and COD keeps working.
+   `RAZORPAY_FAKE=true` is a test-only fake adapter for local
+   development; it is refused in production — never enable it on a
+   real deployment. Live keys + KYC are only for real selling.
 
 ---
 
