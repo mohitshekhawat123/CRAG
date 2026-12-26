@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { apiJson, formatRupees, StatusBadge } from "../../utils/ordersApi.jsx";
+import { openRazorpayCheckout } from "../../utils/razorpay.jsx";
+import { useAuth } from "../../context/AuthContext";
 
 const OrderDetail = () => {
   const { id } = useParams();
@@ -9,6 +11,8 @@ const OrderDetail = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const { user } = useAuth();
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +41,26 @@ const OrderDetail = () => {
     }
   };
 
+  const payNow = async () => {
+    if (paying) return;
+    setPaying(true);
+    setError("");
+    try {
+      const data = await apiJson(`/api/orders/${id}/payment/retry`, { method: "POST" });
+      const verified = await openRazorpayCheckout({
+        payment: data.payment,
+        orderId: id,
+        user,
+      });
+      setOrder(verified);
+    } catch (err) {
+      setError(err.message);
+      load();
+    } finally {
+      setPaying(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -56,7 +80,13 @@ const OrderDetail = () => {
   }
 
   const addr = order.shippingAddress || {};
-  const canCancel = ["PENDING", "CONFIRMED"].includes(order.status);
+  const canCancel =
+    ["PENDING", "CONFIRMED"].includes(order.status) &&
+    !(order.paymentMethod === "RAZORPAY" && order.paymentStatus === "PAID");
+  const canPay =
+    order.paymentMethod === "RAZORPAY" &&
+    order.status === "PENDING" &&
+    order.paymentStatus !== "PAID";
 
   return (
     <div className="min-h-screen bg-[#f8f8f8] py-12 md:py-16">
@@ -70,7 +100,8 @@ const OrderDetail = () => {
               {order.orderNumber}
             </h1>
             <p className="text-sm text-gray-400 mt-1">
-              Placed {new Date(order.placedAt).toLocaleString("en-IN")} • Cash on Delivery •{" "}
+              Placed {new Date(order.placedAt).toLocaleString("en-IN")} •{" "}
+              {order.paymentMethod === "RAZORPAY" ? "Online payment" : "Cash on Delivery"} •{" "}
               {order.paymentStatus}
             </p>
           </div>
@@ -145,6 +176,23 @@ const OrderDetail = () => {
                 </li>
               ))}
             </ol>
+            {canPay && (
+              <div className="mt-8">
+                <button
+                  onClick={payNow}
+                  disabled={paying}
+                  className="w-full rounded-xl bg-[#111111] py-3.5 text-sm font-bold text-white hover:bg-black/90 disabled:opacity-50"
+                >
+                  {paying ? "Opening payment…" : `Pay now • ${formatRupees(order.total)}`}
+                </button>
+                {order.paymentExpiresAt && (
+                  <p className="mt-2 text-center text-xs text-gray-400">
+                    Stock reserved until{" "}
+                    {new Date(order.paymentExpiresAt).toLocaleTimeString("en-IN")}
+                  </p>
+                )}
+              </div>
+            )}
             {canCancel && (
               <button
                 onClick={cancel}
