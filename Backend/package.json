@@ -13,7 +13,8 @@
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "db:seed:admin": "node prisma/seedAdmin.js",
-    "db:seed:demo": "node prisma/seedDemo.js"
+    "db:seed:demo": "node prisma/seedDemo.js",
+    "payments:expire": "node scripts/expireUnpaidPayments.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
@@ -34,7 +35,8 @@
     "express": "^5.1.0",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.2",
-    "nodemon": "^3.1.10"
+    "nodemon": "^3.1.10",
+    "razorpay": "^2.9.9"
   },
   "devDependencies": {
     "prisma": "^6.19.3"

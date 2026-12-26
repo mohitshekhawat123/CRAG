@@ -93,7 +93,7 @@ const AdminOrders = () => {
     <div>
       <h1 className="text-3xl font-extrabold tracking-tight text-[#111111]">Orders</h1>
       <p className="mt-1 text-sm text-gray-500">
-        Fulfil Cash on Delivery orders: confirm, ship, deliver. Delivery marks payment as paid.
+        Fulfil COD and online orders: confirm, ship, deliver. COD delivery marks payment as paid; online orders confirm automatically on payment.
       </p>
 
       <div className="mt-6 flex flex-wrap gap-3">
@@ -151,7 +151,7 @@ const AdminOrders = () => {
                   {order.items.reduce((n, i) => n + i.quantity, 0)}
                 </td>
                 <td className="px-5 py-4 font-bold text-[#111111]">{formatRupees(order.totalPaise)}</td>
-                <td className="px-5 py-4 text-gray-600">COD • {order.paymentStatus}</td>
+                <td className="px-5 py-4 text-gray-600">{order.paymentMethod === "RAZORPAY" ? "Online" : "COD"} • {order.paymentStatus}</td>
                 <td className="px-5 py-4"><StatusBadge status={order.status} /></td>
                 <td className="px-5 py-4 text-gray-500">
                   {new Date(order.placedAt).toLocaleDateString("en-IN")}
@@ -200,7 +200,7 @@ const AdminOrders = () => {
             </div>
             <div className="mt-4 flex items-center gap-2">
               <StatusBadge status={selected.status} />
-              <span className="text-xs font-bold text-gray-500">COD • {selected.paymentStatus}</span>
+              <span className="text-xs font-bold text-gray-500">{selected.paymentMethod === "RAZORPAY" ? "Online" : "COD"} • {selected.paymentStatus}</span>
             </div>
 
             <h3 className="mt-6 text-sm font-extrabold uppercase tracking-widest text-gray-400">Items</h3>
@@ -222,6 +222,29 @@ const AdminOrders = () => {
               <p className="flex justify-between"><span className="text-gray-500">Shipping</span><span className="font-semibold">{selected.shippingPaise === 0 ? "Free" : formatRupees(selected.shippingPaise)}</span></p>
               <p className="flex justify-between text-base font-black"><span>Total</span><span>{formatRupees(selected.totalPaise)}</span></p>
             </div>
+
+            {(selected.payments ?? []).length > 0 && (
+              <>
+                <h3 className="mt-6 text-sm font-extrabold uppercase tracking-widest text-gray-400">Payments</h3>
+                <ul className="mt-3 space-y-3">
+                  {selected.payments.map((pay) => (
+                    <li key={pay.id} className="rounded-xl border border-gray-100 bg-[#f8f8f8] p-3 text-xs text-gray-600">
+                      <span className="font-bold text-[#111111]">
+                        {pay.provider} • {pay.status}
+                        {pay.method ? ` • ${pay.method}` : ""}
+                      </span>
+                      <span className="block mt-1 break-all">Order: {pay.providerOrderId}</span>
+                      {pay.providerPaymentId && (
+                        <span className="block break-all">Payment: {pay.providerPaymentId}</span>
+                      )}
+                      <span className="block mt-1">
+                        {formatRupees(pay.amountPaise)} • {new Date(pay.createdAt).toLocaleString("en-IN")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
 
             <h3 className="mt-6 text-sm font-extrabold uppercase tracking-widest text-gray-400">Deliver to</h3>
             <p className="mt-2 text-sm text-gray-600">

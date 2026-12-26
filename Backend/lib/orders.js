@@ -77,7 +77,22 @@ export const serializeAddress = (a) => ({
 export const orderInclude = {
   items: { orderBy: { createdAt: "asc" } },
   history: { orderBy: { createdAt: "asc" } },
+  payments: { orderBy: { createdAt: "desc" } },
 };
+
+export const serializePayment = (payment) => ({
+  id: payment.id,
+  provider: payment.provider,
+  providerOrderId: payment.providerOrderId,
+  providerPaymentId: payment.providerPaymentId,
+  amountPaise: payment.amountPaise,
+  amount: payment.amountPaise / 100,
+  currency: payment.currency,
+  status: payment.status,
+  method: payment.method,
+  createdAt: payment.createdAt,
+  updatedAt: payment.updatedAt,
+});
 
 export const serializeOrder = (order, { includeUser = false } = {}) => ({
   id: order.id,
@@ -92,6 +107,7 @@ export const serializeOrder = (order, { includeUser = false } = {}) => ({
   shipping: order.shippingPaise / 100,
   total: order.totalPaise / 100,
   shippingAddress: order.shippingAddress,
+  paymentExpiresAt: order.paymentExpiresAt ?? null,
   placedAt: order.placedAt,
   deliveredAt: order.deliveredAt,
   cancelledAt: order.cancelledAt,
@@ -114,6 +130,7 @@ export const serializeOrder = (order, { includeUser = false } = {}) => ({
     lineTotalPaise: item.lineTotalPaise,
     lineTotal: item.lineTotalPaise / 100,
   })),
+  payments: (order.payments ?? []).map(serializePayment),
   history: (order.history ?? []).map((h) => ({
     id: h.id,
     status: h.status,

@@ -13,6 +13,7 @@ import adminRoutes from "./routes/admin.js";
 import categoryRoutes from "./routes/categoryRoutes.js";
 import addressRoutes from "./routes/addresses.js";
 import orderRoutes from "./routes/orders.js";
+import paymentRoutes from "./routes/payments.js";
 
 config();
 
@@ -37,6 +38,9 @@ app.use(cors({
   },
   credentials: true
 }));
+// Webhook signature is computed over the raw body, so this route gets
+// a raw parser BEFORE the JSON parser touches anything.
+app.use("/api/payments/webhook", express.raw({ type: "application/json", limit: "100kb" }));
 app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
 
@@ -49,6 +53,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/addresses", addressRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/payments", paymentRoutes);
 
 app.get("/", (req, res) => {
   res.send("API is running...");

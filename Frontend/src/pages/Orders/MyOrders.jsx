@@ -83,8 +83,16 @@ const MyOrders = () => {
                     <p className="font-extrabold text-[#111111]">{order.orderNumber}</p>
                     <p className="text-xs text-gray-400 mt-0.5">
                       {new Date(order.placedAt).toLocaleString("en-IN")} •{" "}
-                      {order.items.reduce((n, i) => n + i.quantity, 0)} item(s) • COD
-                      {order.paymentStatus === "PAID" ? " • Paid" : ""}
+                      {order.items.reduce((n, i) => n + i.quantity, 0)} item(s) •{" "}
+                      {order.paymentMethod === "RAZORPAY" ? "Online" : "COD"} •{" "}
+                      {order.paymentStatus}
+                      {order.paymentMethod === "RAZORPAY" &&
+                      order.status === "PENDING" &&
+                      order.paymentStatus !== "PAID" ? (
+                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          PAY NOW
+                        </span>
+                      ) : null}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">

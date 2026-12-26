@@ -17,6 +17,7 @@ import {
 } from "../controllers/categoryController.js";
 import { listAdminOrders, getAdminOrder, updateAdminOrderStatus, updateAdminOrderPayment } from "../controllers/adminOrderController.js";
 import { requireAuth, requireRole } from "../middlewares/authMiddleware.js";
+import { expireUnpaidAdmin } from "../controllers/paymentController.js";
 
 const router = express.Router();
 
@@ -44,6 +45,7 @@ router.delete("/categories/:id", deleteAdminCategory);
 
 
 router.get("/orders", listAdminOrders);
+router.post("/orders/expire-unpaid", expireUnpaidAdmin);
 router.get("/orders/:id", getAdminOrder);
 router.patch("/orders/:id/status", updateAdminOrderStatus);
 router.patch("/orders/:id/payment", updateAdminOrderPayment);

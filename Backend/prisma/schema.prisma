@@ -154,7 +154,7 @@ model WishlistItem {
   @@index([productId])
 }
 
-// Phase 4: orders + checkout (COD only; Razorpay is Phase 5).
+// Phase 4: orders + checkout. Phase 5 adds Razorpay online payments.
 // Money is always integer paise, calculated server-side. Shipping is free
 // above Rs 999 (99900 paise), else Rs 79 (7900). Prices include tax.
 
@@ -168,6 +168,17 @@ enum OrderStatus {
 
 enum PaymentMethod {
   COD
+  RAZORPAY
+}
+
+enum PaymentProvider {
+  RAZORPAY
+}
+
+enum PaymentRecordStatus {
+  CREATED
+  PAID
+  FAILED
 }
 
 enum PaymentStatus {
@@ -209,6 +220,9 @@ model Order {
   totalPaise      Int
   shippingAddress Json
   idempotencyKey  String
+  // Online orders reserve stock while payment is pending; after this
+  // instant the unpaid order may be expired and stock restored.
+  paymentExpiresAt DateTime?
   placedAt        DateTime             @default(now())
   deliveredAt     DateTime?
   cancelledAt     DateTime?
@@ -216,6 +230,7 @@ model Order {
   updatedAt       DateTime             @updatedAt
   items           OrderItem[]
   history         OrderStatusHistory[]
+  payments        Payment[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId])
@@ -258,4 +273,39 @@ model OrderStatusHistory {
   createdAt   DateTime    @default(now())
 
   @@index([orderId])
+}
+
+// One row per Razorpay order created for an Order (checkout + retries).
+// providerOrderId is Razorpay's order id; providerPaymentId is set once a
+// payment succeeds/fails. Amount is integer paise, server-calculated.
+model Payment {
+  id                String              @id @default(cuid())
+  orderId           String
+  order             Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider          PaymentProvider     @default(RAZORPAY)
+  providerOrderId   String              @unique
+  providerPaymentId String?             @unique
+  amountPaise       Int
+  currency          String              @default("INR")
+  status            PaymentRecordStatus @default(CREATED)
+  method            String?
+  rawEvent          Json?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+}
+
+// Processed Razorpay webhook events. The unique provider event id makes
+// duplicate webhook deliveries a no-op (webhooks are at-least-once).
+model PaymentEvent {
+  id              String   @id @default(cuid())
+  provider        PaymentProvider @default(RAZORPAY)
+  providerEventId String   @unique
+  eventType       String
+  payload         Json
+  createdAt       DateTime @default(now())
+
+  @@index([eventType])
 }
