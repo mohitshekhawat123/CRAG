@@ -105,6 +105,7 @@ try {
     assert.equal((await peer(path)).cache, "HIT");
   }
   const buyer = (await api("/api/auth/register", { body: customer, status: 201 })).cookie;
+  assert.equal((await api(list, { cookie: buyer })).cache, "HIT");
   const admin = (await api("/api/auth/register", {
     body: { email: "admin@example.test", password }, status: 201,
   })).cookie;
@@ -183,6 +184,7 @@ try {
   const text = logs.map(read => read()).join("");
   for (const secret of forbidden) assert(!text.includes(secret), "Sensitive log field");
   const lines = text.trim().split("\n").map(line => JSON.parse(line));
+  assert(lines.some(line => line.userId && line.route === list && line.cache === "HIT"));
   assert(lines.some(line => line.userId && line.route === system));
   assert(lines.every(line => line.timestamp && line.level && (line.event !== "request" ||
     (line.requestId && line.method && line.route && line.status && line.durationMs >= 0))));
