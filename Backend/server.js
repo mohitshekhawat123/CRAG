@@ -13,6 +13,7 @@ import adminRoutes from "./routes/admin.js";
 import categoryRoutes from "./routes/categoryRoutes.js";
 import addressRoutes from "./routes/addresses.js";
 import orderRoutes from "./routes/orders.js";
+import paymentRoutes from "./routes/payments.js";
 
 config();
 
@@ -49,6 +50,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/addresses", addressRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/payments", paymentRoutes);
 
 app.get("/", (req, res) => {
   res.send("API is running...");
