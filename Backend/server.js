@@ -1,3 +1,4 @@
+import { apiLimit } from "./middlewares/limits.js";
 import express from "express";
 import { redisHealth } from "./lib/redis.js";
 import cors from "cors";
@@ -35,8 +36,10 @@ app.use(cors({
       callback(new Error("Not allowed by CORS"));
     }
   },
+  exposedHeaders: ["X-Cache", "X-Request-Id", "RateLimit-Limit", "RateLimit-Remaining", "RateLimit-Reset", "RateLimit-Policy", "Retry-After"],
   credentials: true
 }));
+app.use("/api", apiLimit);
 // Webhook signature is computed over the raw body, so this route gets
 // a raw parser BEFORE the JSON parser touches anything.
 app.use("/api/payments/webhook", express.raw({ type: "application/json", limit: "100kb" }));
