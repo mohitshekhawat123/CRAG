@@ -9,6 +9,46 @@ import {
   canTransition,
   restoreOrderStock,
 } from "../lib/orders.js";
+import { createRazorpayOrder, isOnlineEnabled, razorpayConfig } from "../lib/razorpay.js";
+
+// Unpaid online orders hold their stock reservation for 30 minutes.
+export const PAYMENT_WINDOW_MS = 30 * 60 * 1000;
+
+// What the frontend needs to open Razorpay Checkout. Amount and key id
+// come from the server; the secret never leaves the backend.
+export const razorpayCheckoutPayload = (order) => {
+  const payment = (order.payments ?? []).find((p) => p.status === "CREATED");
+  if (!payment) return null;
+  return {
+    keyId: razorpayConfig().keyId,
+    razorpayOrderId: payment.providerOrderId,
+    amountPaise: payment.amountPaise,
+    currency: payment.currency,
+    orderNumber: order.orderNumber,
+  };
+};
+
+// Creates the Razorpay order + Payment row for an existing unpaid order.
+// The external call stays outside the checkout transaction; if it fails
+// the order remains PENDING/unpaid and payment can be retried, with the
+// stock reservation released by the expiry sweep if never paid.
+export const attachRazorpayPayment = async (order) => {
+  const rzpOrder = await createRazorpayOrder({
+    amountPaise: order.totalPaise,
+    receipt: order.orderNumber,
+    notes: { orderId: order.id, orderNumber: order.orderNumber },
+  });
+  await prisma.payment.create({
+    data: {
+      orderId: order.id,
+      providerOrderId: rzpOrder.id,
+      amountPaise: order.totalPaise,
+      currency: "INR",
+      status: "CREATED",
+    },
+  });
+  return prisma.order.findUnique({ where: { id: order.id }, include: orderInclude });
+};
 
 const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"];
 
@@ -25,7 +65,7 @@ const findByIdempotencyKey = (userId, key) =>
     include: orderInclude,
   });
 
-// POST /api/orders — checkout the server cart as a COD order.
+// POST /api/orders — checkout the server cart as a COD or Razorpay order.
 // Requires an Idempotency-Key header: replaying the same key returns the
 // original order (200) without touching stock or cart again, so double
 // clicks and network retries can never double-order.
@@ -35,14 +75,23 @@ export const createOrder = async (req, res) => {
     return res.status(400).json({ error: "Idempotency-Key header is required" });
   }
   const { addressId, address, saveAddress, paymentMethod = "COD" } = req.body ?? {};
-  if (paymentMethod !== "COD") {
-    return res.status(400).json({ error: "Only Cash on Delivery is available right now" });
+  if (!["COD", "RAZORPAY"].includes(paymentMethod)) {
+    return res.status(400).json({ error: "Invalid payment method" });
+  }
+  if (paymentMethod === "RAZORPAY" && !isOnlineEnabled()) {
+    return res.status(503).json({ error: "Online payments not configured" });
   }
 
   try {
     const existing = await findByIdempotencyKey(req.user.id, idempotencyKey);
     if (existing) {
-      return res.status(200).json({ order: serializeOrder(existing), replayed: true });
+      return res.status(200).json({
+        order: serializeOrder(existing),
+        replayed: true,
+        ...(existing.paymentMethod === "RAZORPAY" && existing.paymentStatus !== "PAID"
+          ? { payment: razorpayCheckoutPayload(existing) }
+          : {}),
+      });
     }
 
     // Resolve the shipping address: saved address book entry or inline.
@@ -119,8 +168,12 @@ export const createOrder = async (req, res) => {
               orderNumber: generateOrderNumber(),
               userId: req.user.id,
               status: "PENDING",
-              paymentMethod: "COD",
+              paymentMethod,
               paymentStatus: "PENDING",
+              paymentExpiresAt:
+                paymentMethod === "RAZORPAY"
+                  ? new Date(Date.now() + PAYMENT_WINDOW_MS)
+                  : null,
               subtotalPaise,
               shippingPaise,
               totalPaise: subtotalPaise + shippingPaise,
@@ -142,7 +195,10 @@ export const createOrder = async (req, res) => {
               history: {
                 create: {
                   status: "PENDING",
-                  note: "Order placed (Cash on Delivery)",
+                  note:
+                    paymentMethod === "RAZORPAY"
+                      ? "Order placed, awaiting online payment"
+                      : "Order placed (Cash on Delivery)",
                   changedById: req.user.id,
                 },
               },
@@ -153,6 +209,21 @@ export const createOrder = async (req, res) => {
           await tx.cartItem.deleteMany({ where: { userId: req.user.id } });
           return created;
         });
+        if (paymentMethod === "RAZORPAY") {
+          try {
+            const withPayment = await attachRazorpayPayment(order);
+            return res.status(201).json({
+              order: serializeOrder(withPayment),
+              payment: razorpayCheckoutPayload(withPayment),
+            });
+          } catch (payErr) {
+            console.error("Razorpay order creation failed:", payErr.message);
+            return res.status(502).json({
+              error: "Could not start online payment. Your order is saved — retry payment from My Orders.",
+              order: serializeOrder(order),
+            });
+          }
+        }
         return res.status(201).json({ order: serializeOrder(order) });
       } catch (err) {
         if (err instanceof CheckoutError) throw err;
@@ -160,7 +231,13 @@ export const createOrder = async (req, res) => {
         if (err.code === "P2002" && String(err.meta?.target ?? "").includes("idempotencyKey")) {
           const replay = await findByIdempotencyKey(req.user.id, idempotencyKey);
           if (replay) {
-            return res.status(200).json({ order: serializeOrder(replay), replayed: true });
+            return res.status(200).json({
+              order: serializeOrder(replay),
+              replayed: true,
+              ...(replay.paymentMethod === "RAZORPAY" && replay.paymentStatus !== "PAID"
+                ? { payment: razorpayCheckoutPayload(replay) }
+                : {}),
+            });
           }
         }
         if (err.code === "P2002" && attempt < 2) continue; // orderNumber clash
