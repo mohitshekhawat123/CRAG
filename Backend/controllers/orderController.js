@@ -309,6 +309,14 @@ export const cancelOrderById = async (orderId, changedById, note) => {
       include: { items: true },
     });
     if (!order) throw new CheckoutError(404, "Order not found");
+    // Refunds are not automated yet: cancelling a paid online order
+    // would restore stock while keeping the customer's money.
+    if (order.paymentMethod === "RAZORPAY" && order.paymentStatus === "PAID") {
+      throw new CheckoutError(
+        400,
+        "Paid order cannot be cancelled yet; refund flow pending"
+      );
+    }
     if (!canTransition(order.status, "CANCELLED")) {
       throw new CheckoutError(400, `Order in ${order.status} status cannot be cancelled`);
     }
