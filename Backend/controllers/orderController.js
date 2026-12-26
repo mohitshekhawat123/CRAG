@@ -1,3 +1,4 @@
+import { invalidateCatalog } from "../lib/cache.js";
 import prisma from "../lib/prisma.js";
 import { parsePagination, paginationMeta } from "../lib/audit.js";
 import {
@@ -209,6 +210,7 @@ export const createOrder = async (req, res) => {
           await tx.cartItem.deleteMany({ where: { userId: req.user.id } });
           return created;
         });
+        await invalidateCatalog();
         if (paymentMethod === "RAZORPAY") {
           try {
             const withPayment = await attachRazorpayPayment(order);
@@ -303,7 +305,7 @@ export const getOrder = async (req, res) => {
 // history in one transaction; conditional update prevents double-cancel
 // races from restoring stock twice.
 export const cancelOrderById = async (orderId, changedById, note) => {
-  return prisma.$transaction(async (tx) => {
+  const cancelled = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { id: orderId },
       include: { items: true },
@@ -333,6 +335,8 @@ export const cancelOrderById = async (orderId, changedById, note) => {
     });
     return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
   });
+  await invalidateCatalog();
+  return cancelled;
 };
 
 export const cancelMyOrder = async (req, res) => {

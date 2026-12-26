@@ -1,5 +1,5 @@
 import express from "express";
-import { config } from "dotenv";
+import { redisHealth } from "./lib/redis.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
@@ -15,7 +15,6 @@ import addressRoutes from "./routes/addresses.js";
 import orderRoutes from "./routes/orders.js";
 import paymentRoutes from "./routes/payments.js";
 
-config();
 
 const app = express();
 app.disable("x-powered-by");
@@ -65,12 +64,13 @@ app.get("/health", (req, res) => {
 });
 
 app.get("/ready", async (req, res) => {
+  const redis = await redisHealth();
   try {
     await prisma.$queryRaw`SELECT 1`;
-    res.json({ status: "ok" });
+    res.json({ status: "ok", redis });
   } catch (err) {
     console.error("Readiness check failed:", err.message);
-    res.status(503).json({ status: "error", error: "Database unavailable" });
+    res.status(503).json({ status: "error", redis, error: "Database unavailable" });
   }
 });
 

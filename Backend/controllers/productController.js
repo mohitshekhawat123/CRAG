@@ -1,3 +1,4 @@
+import { sendCatalog } from "../lib/cache.js";
 import prisma from "../lib/prisma.js";
 import { parsePagination, paginationMeta } from "../lib/audit.js";
 
@@ -93,12 +94,12 @@ export const getProducts = async (req, res) => {
 
     if (req.query.page !== undefined || req.query.limit !== undefined) {
       const { page, limit, skip } = parsePagination(req.query);
-      return res.status(200).json({
+      return await sendCatalog(res, {
         products: serialized.slice(skip, skip + limit),
         pagination: paginationMeta(serialized.length, page, limit),
       });
     }
-    res.status(200).json(serialized);
+    await sendCatalog(res, serialized);
   } catch (error) {
     console.error("Error fetching products:", error.message);
     res.status(500).json({ error: "Server error fetching products" });
@@ -117,7 +118,7 @@ export const getProductByIdOrSlug = async (req, res) => {
       include: productInclude,
     });
     if (!product) return res.status(404).json({ error: "Product not found" });
-    res.status(200).json({ product: serializePublicProduct(product) });
+    await sendCatalog(res, { product: serializePublicProduct(product) });
   } catch (error) {
     console.error("Error fetching product:", error.message);
     res.status(500).json({ error: "Server error fetching product" });

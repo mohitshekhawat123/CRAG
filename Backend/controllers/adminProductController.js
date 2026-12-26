@@ -1,3 +1,4 @@
+import { invalidateCatalog } from "../lib/cache.js";
 import prisma from "../lib/prisma.js";
 import { logAdminAction, slugify, parsePagination, paginationMeta } from "../lib/audit.js";
 
@@ -200,6 +201,7 @@ export const createAdminProduct = async (req, res) => {
       },
       include: productInclude,
     });
+    await invalidateCatalog();
     await logAdminAction(req.user.id, "product.create", "Product", product.id, {
       name: product.name, slug: product.slug, status: product.status,
     });
@@ -266,6 +268,7 @@ export const updateAdminProduct = async (req, res) => {
       });
     });
 
+    await invalidateCatalog();
     await logAdminAction(req.user.id, "product.update", "Product", product.id, {
       name: product.name, slug: product.slug, status: product.status,
     });
@@ -290,6 +293,7 @@ export const updateProductStatus = async (req, res) => {
       data: { status },
       include: productInclude,
     });
+    await invalidateCatalog();
     await logAdminAction(req.user.id, "product.status", "Product", product.id, {
       from: existing.status, to: status, name: product.name,
     });
@@ -319,6 +323,7 @@ export const deleteAdminProduct = async (req, res) => {
         data: { status: "ARCHIVED" },
         include: productInclude,
       });
+      await invalidateCatalog();
       await logAdminAction(req.user.id, "product.archive_on_delete", "Product", product.id, {
         name: product.name, cartCount,
       });
@@ -330,6 +335,7 @@ export const deleteAdminProduct = async (req, res) => {
     }
 
     await prisma.product.delete({ where: { id: existing.id } });
+    await invalidateCatalog();
     await logAdminAction(req.user.id, "product.delete", "Product", existing.id, {
       name: existing.name, slug: existing.slug,
     });
@@ -352,6 +358,7 @@ export const updateVariantStock = async (req, res) => {
       where: { id: variant.id },
       data: { stock },
     });
+    await invalidateCatalog();
     await logAdminAction(req.user.id, "variant.stock", "ProductVariant", updated.id, {
       sku: updated.sku, from: variant.stock, to: stock,
     });

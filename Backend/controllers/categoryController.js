@@ -1,3 +1,4 @@
+import { sendCatalog, invalidateCatalog } from "../lib/cache.js";
 import prisma from "../lib/prisma.js";
 import { logAdminAction, slugify } from "../lib/audit.js";
 
@@ -31,7 +32,7 @@ const fetchCategoryTree = async () => {
 // Public: GET /api/categories — storefront filters/navigation.
 export const getPublicCategories = async (req, res) => {
   try {
-    res.json({ categories: await fetchCategoryTree() });
+    await sendCatalog(res, { categories: await fetchCategoryTree() });
   } catch (err) {
     console.error("Categories error:", err.message);
     res.status(500).json({ error: "Server error fetching categories" });
@@ -77,6 +78,7 @@ export const createAdminCategory = async (req, res) => {
     });
     if (error) return res.status(status || 400).json({ error });
     const category = await prisma.category.create({ data });
+    await invalidateCatalog();
     await logAdminAction(req.user.id, "category.create", "Category", category.id, {
       name: category.name, slug: category.slug, parentId: category.parentId,
     });
@@ -113,6 +115,7 @@ export const updateAdminCategory = async (req, res) => {
     if (error) return res.status(status || 400).json({ error });
 
     const category = await prisma.category.update({ where: { id: existing.id }, data });
+    await invalidateCatalog();
     await logAdminAction(req.user.id, "category.update", "Category", category.id, {
       name: category.name, slug: category.slug, parentId: category.parentId,
     });
@@ -144,6 +147,7 @@ export const deleteAdminCategory = async (req, res) => {
       });
     }
     await prisma.category.delete({ where: { id: existing.id } });
+    await invalidateCatalog();
     await logAdminAction(req.user.id, "category.delete", "Category", existing.id, {
       name: existing.name, slug: existing.slug,
     });

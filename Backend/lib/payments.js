@@ -1,3 +1,4 @@
+import { invalidateCatalog } from "./cache.js";
 import prisma from "./prisma.js";
 import { orderInclude, restoreOrderStock } from "./orders.js";
 
@@ -68,7 +69,7 @@ export const failUnpaidOrder = async ({
   rawEvent = null,
   note = "Payment failed, order cancelled",
 }) => {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { id: orderId },
       include: { items: true },
@@ -109,6 +110,8 @@ export const failUnpaidOrder = async ({
     });
     return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
   });
+  if (result?.status === "CANCELLED") await invalidateCatalog();
+  return result;
 };
 
 // Cancels PENDING online orders whose payment window has passed and
