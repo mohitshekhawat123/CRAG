@@ -129,6 +129,118 @@ Razorpay** (UPI/cards/netbanking) when Razorpay keys are configured.
 
 ---
 
+## Phase 6 — caching, traffic controls and system health
+
+PostgreSQL remains the source of truth for stock, cart contents, orders and
+payments. Redis shares short-lived catalog responses and request counters
+across API replicas. No additional database tables are required.
+
+### Run locally
+
+Run `npm ci` in Backend after switching branches. To try Redis, run
+`docker run --rm --name crag-redis -p 127.0.0.1:6379:6379 redis:7-alpine`
+in another terminal. Set `REDIS_URL=redis://127.0.0.1:6379` in
+`Backend/.env` and restart the API with `npm start`. For hosted Redis use
+the provider's TLS connection string (`rediss://`). Keep credentials out
+of Git. Use the same optional `REDIS_PREFIX` on all replicas and scheduled
+jobs for one store, and different prefixes for environments sharing a server.
+
+Leave `REDIS_URL` empty to skip Redis. `GET /ready` reports Redis as
+`disabled`, `unavailable` or `ok` with ping time. PostgreSQL failure returns
+503. Redis failure alone keeps readiness at 200. During an outage reads go
+to PostgreSQL and rate counters live in each API process. The client retries
+automatically. Local counters are independent and reset on restart.
+
+### Catalog consistency
+
+Only successful public reads populate Redis. Product lists (including
+filters, pagination and sorting) and product details by ID or slug expire
+after 60 seconds. Category trees expire after 300 seconds. Inspect
+`X-Cache` for `HIT`, `MISS` or `BYPASS`. Cart, auth, order and admin responses
+never enter the catalog cache.
+
+Every committed admin product, variant stock or category write, new order,
+cancellation or payment-related stock restoration rotates one generation
+key. This deliberately invalidates all catalog views, including old slugs
+and query combinations, without scanning Redis. Earlier reads can only
+write to their previous generation. Old entries expire by TTL. A writer
+that loses Redis retries invalidation on reconnection. If that writer
+exits first, another replica can serve old data until TTL expiry.
+Checkout always checks stock in the database transaction.
+
+### Rate limits
+
+| Scope | Fixed window | Key |
+| --- | --- | --- |
+| General API | 600 per minute | Client IP |
+| Login and registration combined | 10 per 15 minutes | IP and normalized email |
+| Order creation | 20 per minute | Authenticated user |
+| Payment verification | 30 per minute | Authenticated user |
+
+Redis increments counters and sets expiry atomically. Identities are hashed
+in keys. The general limit also applies before the narrower limits.
+`POST /api/payments/webhook` is exempt and retains raw-body signature checks.
+Read `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` (seconds)
+and `RateLimit-Policy` on responses. A 429 includes `Retry-After` in seconds.
+Express uses the socket IP by default. Behind a proxy, configure trusted
+proxy addresses for the actual network topology or clients can share a limit.
+
+### Logs and monitoring
+
+Run `node server.js` for a pure JSON stdout stream without npm's startup
+banner. Forward stdout to platform logs. Requests include timestamp, level,
+request ID, method, route pattern, status, duration in milliseconds and
+user ID when available. The server echoes a safe `X-Request-Id` or generates
+one. Use opaque IDs. Request bodies, query strings, cookies, payment
+signatures and raw exception messages are excluded.
+
+Prometheus can scrape `GET /metrics` directly in development. In production
+set a private `METRICS_TOKEN` in the backend and configure Prometheus
+authorization with type `Bearer` and a `credentials_file` containing the same
+token. Missing configuration or an invalid bearer token yields 401.
+Scrape each replica separately. Use `http_requests_total` for status rates,
+`http_request_duration_seconds` for latency, `cache_hits_total` and
+`cache_misses_total` for cache effectiveness, `rate_limit_rejected_total`
+for blocks and `orders_placed_total` for new orders by payment method.
+`process_resident_memory_bytes` and `process_uptime_seconds` describe the API.
+For example, use this PromQL query for five-minute p95 latency by route in seconds.
+
+```promql
+histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket[5m])))
+```
+
+Open **Admin → System Health** at `/admin/system`. The page polls the
+admin-only `GET /api/admin/system` every 15 seconds. Traffic, errors,
+security events, top route and p95 cover 60 in-memory minute buckets on
+the responding replica. The latest bucket is still accumulating. Restarting
+clears the window. Latencies round up to milliseconds and cap at 60 seconds.
+Cache ratio excludes bypasses. Today's online and COD counts include all
+orders placed since midnight IST, across replicas, including later cancellations.
+
+### Verification and local load test
+
+From Backend, set `TEST_DATABASE_URL` to a local direct PostgreSQL URL
+with schema creation privileges and `TEST_REDIS_URL` to a local Redis URL.
+Run `node tests/system.mjs` with Node 22+. The suite uses loopback services,
+a random PostgreSQL schema and an isolated Redis prefix. It runs migrations,
+seeds fixtures, exercises two replicas and both fallback modes, checks
+authorization and telemetry, then drops its own schema.
+
+With k6 installed and a seeded development API running, run this from the
+repository root. Only use a local instance with a development database.
+
+```sh
+k6 run -e BASE_URL=http://127.0.0.1:5000 load-tests/catalog.js
+```
+
+The test accepts only loopback HTTP URLs and disables redirects. It ramps
+from one to five virtual users, holds for 20 seconds and ramps down over
+10 seconds. Each iteration fetches a list, product detail and category tree,
+then pauses for two seconds. The `http_req_duration` p(95) is the time
+within which 95% of requests completed. The target is under 500 ms.
+`http_req_failed` should be below 1% and response checks above 99%.
+Inspect 429s for throttling and compare cache counters between runs.
+
 ## Deployment & Security Readiness
 
 To ensure the application is secure and ready for deployment to platforms like Render or Vercel, the following changes have been made:
