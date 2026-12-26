@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import prisma from "../lib/prisma.js";
 import { serializeOrder } from "../lib/orders.js";
 import {
@@ -69,7 +70,7 @@ export const verifyPayment = async (req, res) => {
     });
     res.json({ order: serializeOrder(confirmed) });
   } catch (err) {
-    console.error("verifyPayment error:", err.message);
+    log("error", "verifyPayment error");
     res.status(500).json({ error: "Failed to verify payment" });
   }
 };
@@ -111,7 +112,7 @@ export const razorpayWebhook = async (req, res) => {
     if (err.code === "P2002") {
       return res.json({ received: true, duplicate: true });
     }
-    console.error("webhook event store error:", err.message);
+    log("error", "webhook event store error");
     return res.status(500).json({ error: "Failed to record webhook event" });
   }
 
@@ -144,7 +145,7 @@ export const razorpayWebhook = async (req, res) => {
     } else {
       // Never confirm on a mismatched amount.
       if (Number(entity.amount) !== payment.amountPaise) {
-        console.error("webhook amount mismatch for", providerOrderId);
+        log("error", "webhook amount mismatch for");
         return res.json({ received: true, ignored: true });
       }
       await confirmPaidOrder({
@@ -158,7 +159,7 @@ export const razorpayWebhook = async (req, res) => {
     }
     res.json({ received: true });
   } catch (err) {
-    console.error("razorpayWebhook error:", err.message);
+    log("error", "razorpayWebhook error");
     await prisma.paymentEvent
       .deleteMany({ where: { providerEventId: String(eventId) } })
       .catch(() => {});
@@ -201,7 +202,7 @@ export const retryPayment = async (req, res) => {
       payment: razorpayCheckoutPayload(withPayment),
     });
   } catch (err) {
-    console.error("retryPayment error:", err.message);
+    log("error", "retryPayment error");
     res.status(err.status || 500).json({
       error: err.status ? err.message : "Failed to restart payment",
     });
@@ -220,7 +221,7 @@ export const expireUnpaidAdmin = async (req, res) => {
     });
     res.json({ expiredCount: expired.length, orderNumbers: expired });
   } catch (err) {
-    console.error("expireUnpaidAdmin error:", err.message);
+    log("error", "expireUnpaidAdmin error");
     res.status(500).json({ error: "Failed to expire unpaid orders" });
   }
 };

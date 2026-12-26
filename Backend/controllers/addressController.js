@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import prisma from "../lib/prisma.js";
 import { validateAddressInput, serializeAddress } from "../lib/orders.js";
 
@@ -12,7 +13,7 @@ export const listAddresses = async (req, res) => {
     });
     res.json({ addresses: addresses.map(serializeAddress) });
   } catch (err) {
-    console.error("listAddresses error:", err.message);
+    log("error", "listAddresses error");
     res.status(500).json({ error: "Failed to fetch addresses" });
   }
 };
@@ -37,7 +38,7 @@ export const createAddress = async (req, res) => {
     });
     res.status(201).json({ address: serializeAddress(address) });
   } catch (err) {
-    console.error("createAddress error:", err.message);
+    log("error", "createAddress error");
     res.status(500).json({ error: "Failed to create address" });
   }
 };
@@ -66,7 +67,7 @@ export const updateAddress = async (req, res) => {
     });
     res.json({ address: serializeAddress(address) });
   } catch (err) {
-    console.error("updateAddress error:", err.message);
+    log("error", "updateAddress error");
     res.status(500).json({ error: "Failed to update address" });
   }
 };
@@ -96,7 +97,7 @@ export const deleteAddress = async (req, res) => {
     });
     res.json({ message: "Address deleted" });
   } catch (err) {
-    console.error("deleteAddress error:", err.message);
+    log("error", "deleteAddress error");
     res.status(500).json({ error: "Failed to delete address" });
   }
 };

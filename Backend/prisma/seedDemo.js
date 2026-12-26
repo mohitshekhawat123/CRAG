@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
@@ -13,7 +14,7 @@ const shippingFor = (subtotalPaise) => (subtotalPaise >= 99900 ? 0 : 7900);
 
 async function main() {
   if (process.env.SEED_DEMO_DATA !== "true") {
-    console.log("SEED_DEMO_DATA is not 'true' — skipping demo orders seed.");
+    log("info", "demo seed disabled");
     return;
   }
 
@@ -115,12 +116,12 @@ async function main() {
   const orders = await prisma.order.count({
     where: { orderNumber: { startsWith: "CRAG-DEMO-" } },
   });
-  console.log(`Demo seed complete: customer ${email}, ${orders} demo orders`);
+  log("info", "demo seed complete", { orders });
 }
 
 main()
   .catch((error) => {
-    console.error("Demo seed failed:", error.message);
+    log("error", "Demo seed failed");
     process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());

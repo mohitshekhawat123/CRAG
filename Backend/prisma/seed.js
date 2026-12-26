@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
@@ -91,12 +92,12 @@ async function main() {
     prisma.product.count(),
     prisma.productVariant.count(),
   ]);
-  console.log(`Seed complete: ${categories} categories, ${products} products, ${variants} variants`);
+  log("info", "seed complete", { categories, products, variants });
 }
 
 main()
   .catch((error) => {
-    console.error("Seed failed:", error.message);
+    log("error", "Seed failed");
     process.exitCode = 1;
   })
   .finally(async () => {

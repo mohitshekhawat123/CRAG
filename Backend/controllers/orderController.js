@@ -1,3 +1,5 @@
+import { ordersPlaced } from "../lib/metrics.js";
+import { log } from "../lib/log.js";
 import { invalidateCatalog } from "../lib/cache.js";
 import prisma from "../lib/prisma.js";
 import { parsePagination, paginationMeta } from "../lib/audit.js";
@@ -210,6 +212,7 @@ export const createOrder = async (req, res) => {
           await tx.cartItem.deleteMany({ where: { userId: req.user.id } });
           return created;
         });
+        ordersPlaced.inc({ payment_method: order.paymentMethod });
         await invalidateCatalog();
         if (paymentMethod === "RAZORPAY") {
           try {
@@ -219,7 +222,7 @@ export const createOrder = async (req, res) => {
               payment: razorpayCheckoutPayload(withPayment),
             });
           } catch (payErr) {
-            console.error("Razorpay order creation failed:", payErr.message);
+            log("error", "Razorpay order creation failed");
             return res.status(502).json({
               error: "Could not start online payment. Your order is saved — retry payment from My Orders.",
               order: serializeOrder(order),
@@ -251,7 +254,7 @@ export const createOrder = async (req, res) => {
     if (err instanceof CheckoutError) {
       return res.status(err.status).json({ error: err.message });
     }
-    console.error("createOrder error:", err.message);
+    log("error", "createOrder error");
     res.status(500).json({ error: "Failed to place order" });
   }
 };
@@ -279,7 +282,7 @@ export const listMyOrders = async (req, res) => {
       pagination: paginationMeta(total, page, limit),
     });
   } catch (err) {
-    console.error("listMyOrders error:", err.message);
+    log("error", "listMyOrders error");
     res.status(500).json({ error: "Failed to fetch orders" });
   }
 };
@@ -296,7 +299,7 @@ export const getOrder = async (req, res) => {
     }
     res.json({ order: serializeOrder(order, { includeUser: req.user.role === "ADMIN" }) });
   } catch (err) {
-    console.error("getOrder error:", err.message);
+    log("error", "getOrder error");
     res.status(500).json({ error: "Failed to fetch order" });
   }
 };
@@ -352,7 +355,7 @@ export const cancelMyOrder = async (req, res) => {
     if (err instanceof CheckoutError) {
       return res.status(err.status).json({ error: err.message });
     }
-    console.error("cancelMyOrder error:", err.message);
+    log("error", "cancelMyOrder error");
     res.status(500).json({ error: "Failed to cancel order" });
   }
 };

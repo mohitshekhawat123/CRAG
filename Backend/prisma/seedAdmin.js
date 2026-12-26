@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 // Creates (or promotes) the store admin from environment variables.
 // The admin email/password are set by the store owner in Backend/.env —
 // they are never hardcoded, logged, or committed. Run once:
@@ -7,7 +8,7 @@ import { config } from "dotenv";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 
-config();
+config({ quiet: true });
 
 const prisma = new PrismaClient();
 
@@ -17,15 +18,11 @@ const name = (process.env.ADMIN_NAME || "").trim() || null;
 
 async function main() {
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    console.error(
-      "ADMIN_EMAIL is missing or invalid. Set it in Backend/.env and run again."
-    );
+    log("error", "ADMIN_EMAIL is missing or invalid. Set it in Backend/.env and run again.");
     process.exit(1);
   }
   if (password.length < 10) {
-    console.error(
-      "ADMIN_PASSWORD is missing or too short (minimum 10 characters). Set it in Backend/.env and run again."
-    );
+    log("error", "ADMIN_PASSWORD is missing or too short (minimum 10 characters). Set it in Backend/.env and run again.");
     process.exit(1);
   }
 
@@ -37,13 +34,13 @@ async function main() {
     select: { id: true, email: true, role: true },
   });
 
-  console.log(`Admin ready: ${admin.email} (role ${admin.role})`);
-  console.log("You can now remove ADMIN_PASSWORD from Backend/.env.");
+  log("info", "admin ready", { userId: admin.id });
+  log("info", "Remove ADMIN_PASSWORD from the local environment");
 }
 
 main()
   .catch((err) => {
-    console.error("Admin seed failed:", err.message);
+    log("error", "Admin seed failed");
     process.exit(1);
   })
   .finally(async () => {

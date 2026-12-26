@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import prisma from "../lib/prisma.js";
 
 const fetchWishlist = async (userId) => {
@@ -12,7 +13,7 @@ export const getWishlist = async (req, res) => {
   try {
     res.json({ wishlist: await fetchWishlist(req.user.id) });
   } catch (error) {
-    console.error("getWishlist error:", error.message);
+    log("error", "getWishlist error");
     res.status(500).json({ error: "Failed to fetch wishlist" });
   }
 };
@@ -45,7 +46,7 @@ export const addToWishlist = async (req, res) => {
         : "Added to wishlist.",
     });
   } catch (error) {
-    console.error("addToWishlist error:", error.message);
+    log("error", "addToWishlist error");
     res.status(500).json({ error: "Failed to add to wishlist" });
   }
 };
@@ -61,7 +62,7 @@ export const removeFromWishlist = async (req, res) => {
       message: "Removed from wishlist.",
     });
   } catch (error) {
-    console.error("removeFromWishlist error:", error.message);
+    log("error", "removeFromWishlist error");
     res.status(500).json({ error: "Failed to remove from wishlist" });
   }
 };

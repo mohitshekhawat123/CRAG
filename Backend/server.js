@@ -1,3 +1,6 @@
+import { observeRequest } from "./middlewares/observe.js";
+import { scrape } from "./lib/metrics.js";
+import { log } from "./lib/log.js";
 import { apiLimit } from "./middlewares/limits.js";
 import express from "express";
 import { redisHealth } from "./lib/redis.js";
@@ -19,6 +22,7 @@ import paymentRoutes from "./routes/payments.js";
 
 const app = express();
 app.disable("x-powered-by");
+app.use(observeRequest);
 app.use(helmet());
 const PORT = process.env.PORT || 5000;
 
@@ -46,6 +50,8 @@ app.use("/api/payments/webhook", express.raw({ type: "application/json", limit: 
 app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
 
+app.get("/metrics", scrape);
+
 // Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/cart", cartRoutes);
@@ -72,7 +78,7 @@ app.get("/ready", async (req, res) => {
     await prisma.$queryRaw`SELECT 1`;
     res.json({ status: "ok", redis });
   } catch (err) {
-    console.error("Readiness check failed:", err.message);
+    log("error", "Readiness check failed");
     res.status(503).json({ status: "error", redis, error: "Database unavailable" });
   }
 });
@@ -85,7 +91,7 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
   const status = err.message === "Not allowed by CORS" ? 403 : err.status || err.statusCode || 500;
   if (status >= 500) {
-    console.error("Server error:", err.message);
+    log("error", "Server error");
   }
   res.status(status).json({
     error: status >= 500 && process.env.NODE_ENV === "production"
@@ -95,5 +101,5 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`🚀 Server running on port ${PORT}`);
+  log("info", "listening", { port: Number(PORT) });
 });

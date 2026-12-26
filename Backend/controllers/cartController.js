@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import prisma from "../lib/prisma.js";
 
 const cartInclude = {
@@ -56,7 +57,7 @@ export const getCart = async (req, res) => {
   try {
     res.json({ cart: await fetchCart(req.user.id) });
   } catch (error) {
-    console.error("getCart error:", error.message);
+    log("error", "getCart error");
     res.status(500).json({ error: "Failed to fetch cart" });
   }
 };
@@ -100,7 +101,7 @@ export const addToCart = async (req, res) => {
       message: "Item added to cart successfully.",
     });
   } catch (error) {
-    console.error("addToCart error:", error.message);
+    log("error", "addToCart error");
     res.status(500).json({ error: "Failed to add to cart" });
   }
 };
@@ -140,7 +141,7 @@ export const updateCartItem = async (req, res) => {
 
     res.json({ cart: await fetchCart(req.user.id) });
   } catch (error) {
-    console.error("updateCartItem error:", error.message);
+    log("error", "updateCartItem error");
     res.status(500).json({ error: "Failed to update cart" });
   }
 };
@@ -161,7 +162,7 @@ export const removeFromCart = async (req, res) => {
       message: "Removed from cart.",
     });
   } catch (error) {
-    console.error("removeFromCart error:", error.message);
+    log("error", "removeFromCart error");
     res.status(500).json({ error: "Failed to remove from cart" });
   }
 };
@@ -199,7 +200,7 @@ export const moveToWishlist = async (req, res) => {
       message: "Moved item to wishlist.",
     });
   } catch (error) {
-    console.error("moveToWishlist error:", error.message);
+    log("error", "moveToWishlist error");
     res.status(500).json({ error: "Failed to move item to wishlist" });
   }
 };

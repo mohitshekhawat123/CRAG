@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import prisma from "../lib/prisma.js";
 import { logAdminAction, parsePagination, paginationMeta } from "../lib/audit.js";
 import { serializeOrder, orderInclude, canTransition } from "../lib/orders.js";
@@ -43,7 +44,7 @@ export const listAdminOrders = async (req, res) => {
       pagination: paginationMeta(total, page, limit),
     });
   } catch (err) {
-    console.error("listAdminOrders error:", err.message);
+    log("error", "listAdminOrders error");
     res.status(500).json({ error: "Failed to fetch orders" });
   }
 };
@@ -57,7 +58,7 @@ export const getAdminOrder = async (req, res) => {
     if (!order) return res.status(404).json({ error: "Order not found" });
     res.json({ order: serializeOrder(order, { includeUser: true }) });
   } catch (err) {
-    console.error("getAdminOrder error:", err.message);
+    log("error", "getAdminOrder error");
     res.status(500).json({ error: "Failed to fetch order" });
   }
 };
@@ -123,7 +124,7 @@ export const updateAdminOrderStatus = async (req, res) => {
     if (err instanceof CheckoutError) {
       return res.status(err.status).json({ error: err.message });
     }
-    console.error("updateAdminOrderStatus error:", err.message);
+    log("error", "updateAdminOrderStatus error");
     res.status(500).json({ error: "Failed to update order status" });
   }
 };
@@ -149,7 +150,7 @@ export const updateAdminOrderPayment = async (req, res) => {
     });
     res.json({ order: serializeOrder(order, { includeUser: true }) });
   } catch (err) {
-    console.error("updateAdminOrderPayment error:", err.message);
+    log("error", "updateAdminOrderPayment error");
     res.status(500).json({ error: "Failed to update payment status" });
   }
 };

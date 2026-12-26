@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import { sendCatalog, invalidateCatalog } from "../lib/cache.js";
 import prisma from "../lib/prisma.js";
 import { logAdminAction, slugify } from "../lib/audit.js";
@@ -34,7 +35,7 @@ export const getPublicCategories = async (req, res) => {
   try {
     await sendCatalog(res, { categories: await fetchCategoryTree() });
   } catch (err) {
-    console.error("Categories error:", err.message);
+    log("error", "Categories error");
     res.status(500).json({ error: "Server error fetching categories" });
   }
 };
@@ -43,7 +44,7 @@ export const listAdminCategories = async (req, res) => {
   try {
     res.json({ categories: await fetchCategoryTree() });
   } catch (err) {
-    console.error("Admin categories error:", err.message);
+    log("error", "Admin categories error");
     res.status(500).json({ error: "Server error fetching categories" });
   }
 };
@@ -85,7 +86,7 @@ export const createAdminCategory = async (req, res) => {
     res.status(201).json({ category });
   } catch (err) {
     if (err.code === "P2002") return res.status(409).json({ error: "Category slug already exists" });
-    console.error("Admin create category error:", err.message);
+    log("error", "Admin create category error");
     res.status(500).json({ error: "Server error creating category" });
   }
 };
@@ -122,7 +123,7 @@ export const updateAdminCategory = async (req, res) => {
     res.json({ category });
   } catch (err) {
     if (err.code === "P2002") return res.status(409).json({ error: "Category slug already exists" });
-    console.error("Admin update category error:", err.message);
+    log("error", "Admin update category error");
     res.status(500).json({ error: "Server error updating category" });
   }
 };
@@ -153,7 +154,7 @@ export const deleteAdminCategory = async (req, res) => {
     });
     res.json({ deleted: true });
   } catch (err) {
-    console.error("Admin delete category error:", err.message);
+    log("error", "Admin delete category error");
     res.status(500).json({ error: "Server error deleting category" });
   }
 };

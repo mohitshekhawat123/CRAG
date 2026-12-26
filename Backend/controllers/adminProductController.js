@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import { invalidateCatalog } from "../lib/cache.js";
 import prisma from "../lib/prisma.js";
 import { logAdminAction, slugify, parsePagination, paginationMeta } from "../lib/audit.js";
@@ -162,7 +163,7 @@ export const listAdminProducts = async (req, res) => {
     ]);
     res.json({ products: products.map(serializeAdminProduct), pagination: paginationMeta(total, page, limit) });
   } catch (err) {
-    console.error("Admin products error:", err.message);
+    log("error", "Admin products error");
     res.status(500).json({ error: "Server error fetching products" });
   }
 };
@@ -176,7 +177,7 @@ export const getAdminProduct = async (req, res) => {
     if (!product) return res.status(404).json({ error: "Product not found" });
     res.json({ product: serializeAdminProduct(product) });
   } catch (err) {
-    console.error("Admin product error:", err.message);
+    log("error", "Admin product error");
     res.status(500).json({ error: "Server error fetching product" });
   }
 };
@@ -208,7 +209,7 @@ export const createAdminProduct = async (req, res) => {
     res.status(201).json({ product: serializeAdminProduct(product) });
   } catch (err) {
     if (err.code === "P2002") return res.status(409).json({ error: "Slug or SKU already exists" });
-    console.error("Admin create product error:", err.message);
+    log("error", "Admin create product error");
     res.status(500).json({ error: "Server error creating product" });
   }
 };
@@ -275,7 +276,7 @@ export const updateAdminProduct = async (req, res) => {
     res.json({ product: serializeAdminProduct(product) });
   } catch (err) {
     if (err.code === "P2002") return res.status(409).json({ error: "Slug or SKU already exists" });
-    console.error("Admin update product error:", err.message);
+    log("error", "Admin update product error");
     res.status(500).json({ error: "Server error updating product" });
   }
 };
@@ -299,7 +300,7 @@ export const updateProductStatus = async (req, res) => {
     });
     res.json({ product: serializeAdminProduct(product) });
   } catch (err) {
-    console.error("Admin product status error:", err.message);
+    log("error", "Admin product status error");
     res.status(500).json({ error: "Server error updating product status" });
   }
 };
@@ -341,7 +342,7 @@ export const deleteAdminProduct = async (req, res) => {
     });
     res.json({ deleted: true });
   } catch (err) {
-    console.error("Admin delete product error:", err.message);
+    log("error", "Admin delete product error");
     res.status(500).json({ error: "Server error deleting product" });
   }
 };
@@ -369,7 +370,7 @@ export const updateVariantStock = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("Admin variant stock error:", err.message);
+    log("error", "Admin variant stock error");
     res.status(500).json({ error: "Server error updating stock" });
   }
 };

@@ -1,3 +1,4 @@
+import { log } from "./log.js";
 import prisma from "./prisma.js";
 
 // Records an admin mutation. Audit failures must never break the actual
@@ -8,7 +9,7 @@ export const logAdminAction = async (adminId, action, entity, entityId, details 
       data: { adminId, action, entity, entityId: entityId ?? null, details },
     });
   } catch (err) {
-    console.error("Audit log error:", err.message);
+    log("error", "Audit log error");
   }
 };
 

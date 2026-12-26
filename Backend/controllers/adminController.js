@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import prisma from "../lib/prisma.js";
 import { logAdminAction, parsePagination, paginationMeta } from "../lib/audit.js";
 
@@ -80,7 +81,7 @@ export const getAdminStats = async (req, res) => {
       lowStockProducts,
     });
   } catch (err) {
-    console.error("Admin stats error:", err.message);
+    log("error", "Admin stats error");
     res.status(500).json({ error: "Server error fetching admin stats" });
   }
 };
@@ -107,7 +108,7 @@ export const listUsers = async (req, res) => {
     });
     res.status(200).json({ users: users.map(publicUser) });
   } catch (err) {
-    console.error("Admin users error:", err.message);
+    log("error", "Admin users error");
     res.status(500).json({ error: "Server error fetching users" });
   }
 };
@@ -160,7 +161,7 @@ export const updateUserRole = async (req, res) => {
     });
     res.status(200).json({ user: publicUser(updated) });
   } catch (err) {
-    console.error("Admin role update error:", err.message);
+    log("error", "Admin role update error");
     res.status(500).json({ error: "Server error updating user role" });
   }
 };
@@ -207,7 +208,7 @@ export const updateUserStatus = async (req, res) => {
     });
     res.status(200).json({ user: publicUser(updated) });
   } catch (err) {
-    console.error("Admin user status error:", err.message);
+    log("error", "Admin user status error");
     res.status(500).json({ error: "Server error updating user status" });
   }
 };
@@ -239,7 +240,7 @@ export const listAuditLogs = async (req, res) => {
       pagination: paginationMeta(total, page, limit),
     });
   } catch (err) {
-    console.error("Admin audit logs error:", err.message);
+    log("error", "Admin audit logs error");
     res.status(500).json({ error: "Server error fetching audit logs" });
   }
 };

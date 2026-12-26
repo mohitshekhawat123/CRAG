@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
@@ -35,6 +36,7 @@ const publicUser = (user) => ({
 // token's hash so it can be rotated/revoked server-side. The random jti
 // makes every refresh token unique even within the same second.
 const issueTokens = async (res, user) => {
+  res.locals.userId = user.id;
   const payload = { id: user.id, role: user.role };
   const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
     expiresIn: "15m",
@@ -106,7 +108,7 @@ export const registerUser = async (req, res) => {
     if (err.code === "P2002") {
       return res.status(400).json({ error: "User already exists" });
     }
-    console.error("Registration error:", err.message);
+    log("error", "Registration error");
     res.status(500).json({ error: "Server error during registration" });
   }
 };
@@ -136,7 +138,7 @@ export const loginUser = async (req, res) => {
       user: publicUser(user),
     });
   } catch (err) {
-    console.error("Login error:", err.message);
+    log("error", "Login error");
     res.status(500).json({ error: "Server error during login" });
   }
 };
@@ -211,7 +213,7 @@ export const refreshToken = async (req, res) => {
       user: publicUser(stored.user),
     });
   } catch (err) {
-    console.error("Refresh error:", err.message);
+    log("error", "Refresh error");
     res.status(500).json({ error: "Server error during token refresh" });
   }
 };
@@ -227,7 +229,7 @@ export const logoutUser = async (req, res) => {
         data: { revokedAt: new Date() },
       });
     } catch (err) {
-      console.error("Logout error:", err.message);
+      log("error", "Logout error");
     }
   }
   clearAuthCookies(res);

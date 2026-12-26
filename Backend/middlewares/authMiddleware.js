@@ -1,3 +1,4 @@
+import { log } from "../lib/log.js";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma.js";
 
@@ -31,7 +32,7 @@ export const requireAuth = async (req, res, next) => {
     req.user = user;
     next();
   } catch (err) {
-    console.error("Auth middleware error:", err.message);
+    log("error", "Auth middleware error");
     res.status(500).json({ error: "Server error during authentication" });
   }
 };
