@@ -164,6 +164,7 @@ enum OrderStatus {
   SHIPPED
   DELIVERED
   CANCELLED
+  REFUNDED
 }
 
 enum PaymentMethod {
@@ -179,9 +180,11 @@ enum PaymentRecordStatus {
   CREATED
   PAID
   FAILED
+  REFUNDED
 }
 
 enum PaymentStatus {
+  REFUND_PENDING
   PENDING
   PAID
   FAILED
@@ -222,6 +225,8 @@ model Order {
   idempotencyKey  String
   // Online orders reserve stock while payment is pending; after this
   // instant the unpaid order may be expired and stock restored.
+  refundRequestedAt DateTime?
+  refundId String? @unique
   paymentExpiresAt DateTime?
   placedAt        DateTime             @default(now())
   deliveredAt     DateTime?

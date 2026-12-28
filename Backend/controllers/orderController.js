@@ -1,3 +1,4 @@
+import { requestRefund, RefundError } from "../lib/refunds.js";
 import { ordersPlaced } from "../lib/metrics.js";
 import { log } from "../lib/log.js";
 import { invalidateCatalog } from "../lib/cache.js";
@@ -53,7 +54,7 @@ export const attachRazorpayPayment = async (order) => {
   return prisma.order.findUnique({ where: { id: order.id }, include: orderInclude });
 };
 
-const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"];
+const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"];
 
 class CheckoutError extends Error {
   constructor(status, message) {
@@ -251,7 +252,7 @@ export const createOrder = async (req, res) => {
     }
     return res.status(500).json({ error: "Failed to place order" });
   } catch (err) {
-    if (err instanceof CheckoutError) {
+    if (err instanceof CheckoutError || err instanceof RefundError) {
       return res.status(err.status).json({ error: err.message });
     }
     log("error", "createOrder error");
@@ -314,19 +315,13 @@ export const cancelOrderById = async (orderId, changedById, note) => {
       include: { items: true },
     });
     if (!order) throw new CheckoutError(404, "Order not found");
-    // Refunds are not automated yet: cancelling a paid online order
-    // would restore stock while keeping the customer's money.
-    if (order.paymentMethod === "RAZORPAY" && order.paymentStatus === "PAID") {
-      throw new CheckoutError(
-        400,
-        "Paid order cannot be cancelled yet; refund flow pending"
-      );
-    }
+    if (["PAID", "REFUND_PENDING", "REFUNDED"].includes(order.paymentStatus))
+      throw new CheckoutError(409, "Use the full refund action for a paid order");
     if (!canTransition(order.status, "CANCELLED")) {
       throw new CheckoutError(400, `Order in ${order.status} status cannot be cancelled`);
     }
     const updated = await tx.order.updateMany({
-      where: { id: orderId, status: order.status },
+      where: { id: orderId, status: order.status, paymentStatus: order.paymentStatus },
       data: { status: "CANCELLED", cancelledAt: new Date() },
     });
     if (updated.count === 0) {
@@ -346,10 +341,12 @@ export const cancelMyOrder = async (req, res) => {
   try {
     const existing = await prisma.order.findFirst({
       where: { id: req.params.id, userId: req.user.id },
-      select: { id: true },
+      select: { id: true, paymentStatus: true },
     });
     if (!existing) return res.status(404).json({ error: "Order not found" });
-    const order = await cancelOrderById(existing.id, req.user.id, "Cancelled by customer");
+    const order = ["PAID", "REFUND_PENDING", "REFUNDED"].includes(existing.paymentStatus)
+      ? await requestRefund(existing.id, req.user, true)
+      : await cancelOrderById(existing.id, req.user.id, "Cancelled by customer");
     res.json({ order: serializeOrder(order) });
   } catch (err) {
     if (err instanceof CheckoutError) {

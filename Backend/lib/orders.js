@@ -100,6 +100,8 @@ export const serializeOrder = (order, { includeUser = false } = {}) => ({
   status: order.status,
   paymentMethod: order.paymentMethod,
   paymentStatus: order.paymentStatus,
+  refundId: order.refundId,
+  refundRequestedAt: order.refundRequestedAt,
   subtotalPaise: order.subtotalPaise,
   shippingPaise: order.shippingPaise,
   totalPaise: order.totalPaise,

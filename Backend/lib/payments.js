@@ -19,7 +19,10 @@ export const confirmPaidOrder = async ({
   note = "Payment confirmed",
 }) => {
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
     const order = await tx.order.findUnique({ where: { id: orderId } });
+    if (["REFUND_PENDING", "REFUNDED"].includes(order?.paymentStatus))
+      return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
     if (!order) return null;
 
     if (providerOrderId) {
@@ -78,7 +81,7 @@ export const failUnpaidOrder = async ({
 
     if (providerOrderId) {
       await tx.payment.updateMany({
-        where: { providerOrderId, orderId, status: { not: "PAID" } },
+        where: { providerOrderId, orderId, status: { in: ["CREATED", "FAILED"] } },
         data: {
           status: "FAILED",
           ...(providerPaymentId ? { providerPaymentId } : {}),
@@ -88,12 +91,12 @@ export const failUnpaidOrder = async ({
       });
     }
 
-    if (order.paymentStatus === "PAID" || order.status !== "PENDING") {
+    if (order.paymentStatus !== "PENDING" || order.status !== "PENDING") {
       return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
     }
 
     const updated = await tx.order.updateMany({
-      where: { id: orderId, status: "PENDING", paymentStatus: { not: "PAID" } },
+      where: { id: orderId, status: "PENDING", paymentStatus: "PENDING" },
       data: {
         status: "CANCELLED",
         paymentStatus: "FAILED",
@@ -122,7 +125,7 @@ export const expireUnpaidOrders = async (now = new Date()) => {
     where: {
       paymentMethod: "RAZORPAY",
       status: "PENDING",
-      paymentStatus: { not: "PAID" },
+      paymentStatus: "PENDING",
       paymentExpiresAt: { lt: now },
     },
     select: { id: true, orderNumber: true },

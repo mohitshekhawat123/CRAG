@@ -1,3 +1,4 @@
+import { receiveRefund } from "../lib/refunds.js";
 import { log } from "../lib/log.js";
 import prisma from "../lib/prisma.js";
 import { serializeOrder } from "../lib/orders.js";
@@ -98,9 +99,10 @@ export const razorpayWebhook = async (req, res) => {
   const entity = payload.payload?.payment?.entity ?? {};
   const providerOrderId = entity.order_id ? String(entity.order_id) : null;
   const providerPaymentId = entity.id ? String(entity.id) : null;
+  const refund = payload.payload?.refund?.entity;
   const eventId =
     req.get("x-razorpay-event-id") ||
-    `${eventType}:${providerPaymentId ?? providerOrderId ?? "unknown"}`;
+    `${eventType}:${refund?.id ?? providerPaymentId ?? providerOrderId ?? "unknown"}`;
 
   // Record first for dedupe; removed again if processing fails so
   // Razorpay's retry is not swallowed.
@@ -117,6 +119,10 @@ export const razorpayWebhook = async (req, res) => {
   }
 
   try {
+    if (["refund.created", "refund.processed"].includes(eventType)) {
+      const accepted = await receiveRefund(refund, eventType === "refund.processed");
+      return res.json({ received: true, ignored: !accepted });
+    }
     const handled = ["payment.captured", "order.paid", "payment.failed"];
     if (!handled.includes(eventType) || !providerOrderId) {
       return res.json({ received: true, ignored: true });
@@ -181,7 +187,7 @@ export const retryPayment = async (req, res) => {
     if (order.paymentMethod !== "RAZORPAY") {
       return res.status(400).json({ error: "Order was not placed with online payment" });
     }
-    if (order.paymentStatus === "PAID") {
+    if (order.paymentStatus !== "PENDING") {
       return res.status(400).json({ error: "Order is already paid" });
     }
     if (order.status !== "PENDING") {

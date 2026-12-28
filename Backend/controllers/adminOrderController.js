@@ -1,10 +1,21 @@
+import { requestRefund, RefundError } from "../lib/refunds.js";
 import { log } from "../lib/log.js";
 import prisma from "../lib/prisma.js";
 import { logAdminAction, parsePagination, paginationMeta } from "../lib/audit.js";
 import { serializeOrder, orderInclude, canTransition } from "../lib/orders.js";
 import { cancelOrderById, CheckoutError, ORDER_STATUSES } from "./orderController.js";
 
-const PAYMENT_STATUSES = ["PENDING", "PAID", "FAILED", "REFUNDED"];
+const PAYMENT_STATUSES = ["PENDING", "PAID", "FAILED"];
+
+export async function refundAdminOrder(req, res) {
+  try {
+    await requestRefund(req.params.id, req.user);
+    return getAdminOrder(req, res);
+  } catch (error) {
+    if (error instanceof RefundError) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
+}
 const adminOrderInclude = {
   ...orderInclude,
   user: { select: { id: true, email: true, name: true } },
@@ -81,6 +92,9 @@ export const updateAdminOrderStatus = async (req, res) => {
       });
     }
 
+    if (existing.paymentStatus === "REFUND_PENDING" ||
+        (status !== "CANCELLED" && existing.paymentMethod === "RAZORPAY" && existing.paymentStatus !== "PAID"))
+      return res.status(409).json({ error: "Payment must be settled before fulfilment" });
     let order;
     if (status === "CANCELLED") {
       order = await cancelOrderById(existing.id, req.user.id, "Cancelled by admin");
@@ -91,7 +105,7 @@ export const updateAdminOrderStatus = async (req, res) => {
     } else {
       order = await prisma.$transaction(async (tx) => {
         await tx.order.update({
-          where: { id: existing.id },
+          where: { id: existing.id, status: existing.status, paymentStatus: existing.paymentStatus },
           data: {
             status,
             ...(status === "DELIVERED"
@@ -138,8 +152,10 @@ export const updateAdminOrderPayment = async (req, res) => {
   try {
     const existing = await prisma.order.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: "Order not found" });
+    if (existing.paymentMethod !== "COD" || !["PENDING", "FAILED"].includes(existing.paymentStatus) ||
+        existing.status === "CANCELLED") return res.status(409).json({ error: "Payment is locked" });
     const order = await prisma.order.update({
-      where: { id: existing.id },
+      where: { id: existing.id, status: existing.status, paymentStatus: existing.paymentStatus },
       data: { paymentStatus },
       include: adminOrderInclude,
     });

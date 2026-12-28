@@ -16,7 +16,7 @@ import {
   updateAdminCategory,
   deleteAdminCategory,
 } from "../controllers/categoryController.js";
-import { listAdminOrders, getAdminOrder, updateAdminOrderStatus, updateAdminOrderPayment } from "../controllers/adminOrderController.js";
+import { refundAdminOrder, listAdminOrders, getAdminOrder, updateAdminOrderStatus, updateAdminOrderPayment } from "../controllers/adminOrderController.js";
 import { requireAuth, requireRole } from "../middlewares/authMiddleware.js";
 import { expireUnpaidAdmin } from "../controllers/paymentController.js";
 
@@ -50,6 +50,7 @@ router.get("/orders", listAdminOrders);
 router.post("/orders/expire-unpaid", expireUnpaidAdmin);
 router.get("/orders/:id", getAdminOrder);
 router.patch("/orders/:id/status", updateAdminOrderStatus);
+router.post("/orders/:id/refund", refundAdminOrder);
 router.patch("/orders/:id/payment", updateAdminOrderPayment);
 
 export default router;

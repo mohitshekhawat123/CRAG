@@ -68,6 +68,26 @@ export const createRazorpayOrder = async ({ amountPaise, receipt, notes = {} }) 
   });
 };
 
+// Keep both the receipt and gateway idempotency key stable across retries.
+export async function refundPayment(paymentId, amount, orderId) {
+  const receipt = "refund_" + orderId;
+  if (isFakeMode()) return { id: "rfnd_fake_" + orderId, amount, payment_id: paymentId };
+  const { keyId, keySecret } = razorpayConfig();
+  const response = await fetch("https://api.razorpay.com/v1/payments/" +
+    encodeURIComponent(paymentId) + "/refund", {
+    method: "POST",
+    headers: {
+      Authorization: "Basic " + Buffer.from(keyId + ":" + keySecret).toString("base64"),
+      "Content-Type": "application/json",
+      "X-Refund-Idempotency": receipt,
+    },
+    body: JSON.stringify({ amount, receipt }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error("Refund submission failed");
+  return response.json();
+}
+
 const timingSafeHexEqual = (expectedHex, provided) => {
   if (!provided || typeof provided !== "string") return false;
   const expected = Buffer.from(expectedHex, "utf8");

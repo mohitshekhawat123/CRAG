@@ -3,7 +3,7 @@ import { Search, X } from "lucide-react";
 import { adminFetch, formatRupees } from "./adminApi";
 import { StatusBadge } from "../../utils/ordersApi.jsx";
 
-const STATUSES = ["", "PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"];
+const STATUSES = ["", "PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"];
 // Mirrors server transition rules; server still validates every change.
 const NEXT_ACTIONS = {
   PENDING: [["CONFIRMED", "Confirm"], ["CANCELLED", "Cancel order"]],
@@ -85,6 +85,21 @@ const AdminOrders = () => {
     } finally {
       setActing(false);
     }
+  };
+
+  const refund = async () => {
+    const manual = selected.paymentMethod === "COD";
+    const amount = formatRupees(selected.totalPaise);
+    if (!window.confirm(manual ? `Confirm you returned ${amount} manually?` : `Refund ${amount} via Razorpay?`)) return;
+    setActing(true);
+    try {
+      const data = await adminFetch(`/api/admin/orders/${selected.id}/refund`, { method: "POST" });
+      setSelected(data.order);
+      await load();
+    } catch (err) {
+      window.alert(err.message);
+      await openDetail(selected);
+    } finally { setActing(false); }
   };
 
   const addr = selected?.shippingAddress || {};
@@ -268,7 +283,19 @@ const AdminOrders = () => {
             </ol>
 
             <div className="mt-8 space-y-3">
-              {(NEXT_ACTIONS[selected.status] ?? []).map(([next, label]) => (
+              {selected.paymentStatus === "REFUND_PENDING" && (
+                <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">
+                  {selected.paymentMethod === "COD" ? "Return the money manually before marking refunded." :
+                    selected.refundId ? "Refund submitted. Waiting for Razorpay confirmation." : "Submission pending. Check Razorpay before retrying after 30 seconds."}
+                </p>
+              )}
+              {(selected.paymentStatus === "PAID" || (selected.paymentStatus === "REFUND_PENDING" && !selected.refundId)) &&
+                <button disabled={acting} onClick={refund} className="w-full rounded-xl border border-red-300 py-3 font-bold text-red-700">
+                  {selected.paymentMethod === "COD" ? "Mark manually refunded" : "Refund full amount"}
+                </button>}
+              {selected.paymentStatus !== "REFUND_PENDING" && (NEXT_ACTIONS[selected.status] ?? [])
+                .filter(([next]) => next === "CANCELLED" ? selected.paymentStatus !== "PAID" :
+                  selected.paymentMethod === "COD" || selected.paymentStatus === "PAID").map(([next, label]) => (
                 <button
                   key={next}
                   disabled={acting}
@@ -282,7 +309,8 @@ const AdminOrders = () => {
                   {label}
                 </button>
               ))}
-              <label className="block">
+              {selected.paymentMethod === "COD" && ["PENDING", "FAILED"].includes(selected.paymentStatus) &&
+              selected.status !== "CANCELLED" && <label className="block">
                 <span className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-gray-400">
                   Payment status
                 </span>
@@ -292,11 +320,11 @@ const AdminOrders = () => {
                   onChange={(e) => changePayment(e.target.value)}
                   className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold outline-none focus:border-[#111111]"
                 >
-                  {["PENDING", "PAID", "FAILED", "REFUNDED"].map((s) => (
+                  {["PENDING", "PAID", "FAILED"].map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
-              </label>
+              </label>}
             </div>
           </aside>
         </div>
