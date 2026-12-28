@@ -1,0 +1,92 @@
+x-db: &db
+  DATABASE_URL: ${DATABASE_URL:-postgresql://crag:${POSTGRES_PASSWORD:?copy .env.example to .env}@postgres:5432/crag}
+  DIRECT_URL: ${DIRECT_URL:-postgresql://crag:${POSTGRES_PASSWORD}@postgres:5432/crag}
+
+x-api: &api
+  image: crag-api:local
+  pull_policy: never
+  environment:
+    <<: *db
+    NODE_ENV: development # HTTP localhost cookies only
+    TRUST_PROXY_HOPS: "1"
+    CLIENT_URLS: ${CLIENT_URLS:?set CLIENT_URLS}
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+    JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET}
+    REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+    RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+    RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+    RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/ready').then(r=>process.exit(r.ok?0:1))"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: crag
+      POSTGRES_DB: crag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "crag", "-d", "crag"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: ./Backend
+    image: crag-api:local
+    environment: *db
+    command: ["npm", "run", "db:deploy"]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api1:
+    <<: *api
+    hostname: api1
+  api2:
+    <<: *api
+    hostname: api2
+
+  frontend:
+    build:
+      context: ./Frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/}
+        VITE_DEMO_MODE: ${VITE_DEMO_MODE:-true}
+
+  nginx:
+    image: nginx:1.28-alpine
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      frontend: { condition: service_healthy }
+      api1: { condition: service_healthy }
+      api2: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+volumes:
+  pgdata:
