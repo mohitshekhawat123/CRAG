@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!jsconfig.json
+!src/**
+!public/**
+!nginx.conf
+# Keep local artifacts and credentials outside every layer.
+**/node_modules
+**/.env*
+**/dist
+**/logs
+**/*.log
+**/*.pem
+**/*.key
