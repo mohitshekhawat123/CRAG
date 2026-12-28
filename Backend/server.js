@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import { observeRequest } from "./middlewares/observe.js";
 import { scrape } from "./lib/metrics.js";
 import { log } from "./lib/log.js";
@@ -21,6 +22,12 @@ import paymentRoutes from "./routes/payments.js";
 
 
 const app = express();
+// Only enable behind a private ingress that sets the client address.
+if (process.env.TRUST_PROXY_HOPS) {
+  const hops = Number(process.env.TRUST_PROXY_HOPS);
+  if (!Number.isSafeInteger(hops) || hops < 0) throw new Error("Invalid TRUST_PROXY_HOPS");
+  app.set("trust proxy", hops);
+}
 app.disable("x-powered-by");
 app.use(observeRequest);
 app.use(helmet());
@@ -69,7 +76,7 @@ app.get("/", (req, res) => {
 
 // Liveness: the process is up. Readiness: the database answers too.
 app.get("/health", (req, res) => {
-  res.json({ status: "ok" });
+  res.json({ status: "ok", instance: hostname() });
 });
 
 app.get("/ready", async (req, res) => {

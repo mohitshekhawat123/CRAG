@@ -1,4 +1,5 @@
-export const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+// "/" selects the storefront origin. Endpoints already include /api.
+export const BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/+$/, "");
 
 const customFetch = async (endpoint, options = {}) => {
   // If the endpoint is already a full URL, use it directly, else prepend BASE_URL

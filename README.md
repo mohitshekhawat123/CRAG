@@ -9,6 +9,8 @@ A full-stack e-commerce application built with React (Frontend) and Node.js/Expr
 - **Database:** PostgreSQL (Supabase) with Prisma ORM
 - **Auth:** JWT in httpOnly cookies
 
+For the local container stack, see [Phase 7](#phase-7--docker-and-deployment).
+
 ## Local Setup
 
 The database is a **separate Supabase project created for CRAG** — do not reuse another app's project or database.
@@ -241,11 +243,168 @@ within which 95% of requests completed. The target is under 500 ms.
 `http_req_failed` should be below 1% and response checks above 99%.
 Inspect 429s for throttling and compare cache counters between runs.
 
+## Phase 7 — Docker and deployment
+
+```text
+Browser -> 127.0.0.1:8080 -> Nginx
+                              |-- /                 -> frontend (Nginx + Vite dist)
+                              |-- /api/, /health, /ready
+                              |     -> least_conn -> api1 or api2
+                              |                        |-- PostgreSQL (pgdata)
+                              |                        |-- Redis
+                              +-- /metrics          -> 404
+```
+
+Any request can land on either replica. Both verify the same signed cookies.
+PostgreSQL holds refresh-token hashes, users, carts, stock, orders and payments.
+Redis shares catalogue entries, invalidations and rate counters. If Redis fails,
+the API bypasses cache and limits per process. Metrics and recent traffic are
+also per process. No sticky sessions or local uploads are required. Replication
+here covers API failure only. The gateway and both data services are singletons.
+
+### Local demo
+
+Use Docker with Linux containers and Compose v2 or newer. From the repository
+root, copy `.env.example` to `.env` once (`Copy-Item .env.example .env` in
+PowerShell or `cp .env.example .env` in a POSIX shell). Keep the placeholders
+strictly local. Compose uses HTTP development cookies and binds only to loopback.
+It ignores `Backend/.env`. Check for exported variables overriding the root file,
+especially database URLs, before starting.
+
+```sh
+docker compose up --build
+```
+
+The migration job runs `npm run db:deploy` (Prisma migrate deploy) once before
+both replicas start. Exit code zero is expected. No seed runs automatically.
+Open a second terminal in the same directory. Seed before browsing to avoid
+caching an empty catalogue for 60 seconds.
+
+```sh
+docker compose ps -a
+docker compose exec api1 npm run db:seed
+# Optional sample customer and orders, demo database only
+docker compose exec -e SEED_DEMO_DATA=true api1 npm run db:seed:demo
+```
+
+Open [the storefront](http://localhost:8080/products). To provision a local
+admin yourself, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in your terminal environment,
+run `docker compose exec -e ADMIN_EMAIL -e ADMIN_PASSWORD api1 npm run db:seed:admin`,
+then unset both. Use a unique password of at least ten characters. The command
+can promote an existing user and reset their password.
+
+Run **`node verify-compose.mjs`** with Node 22+ on the host while the seeded
+local stack is otherwise idle. It checks both hostnames via /health, correlates
+request IDs with container logs, checks MISS then HIT and a shared counter,
+and expects login attempt 11 to return 429 despite spoofed forwarding headers.
+It checks gzip, SPA fallback, the 100 KiB cap and metrics denial. It creates
+a temporary local admin fixture, runs `docker compose stop api1`, tests products,
+old cookies and fresh login through Nginx, runs `docker compose start api1`,
+checks both hostnames again and removes the fixture. Use only on disposable data.
+
+Nginx resolves names at startup to keep the retry list stable during a stop.
+After **recreating** a service with a different IP, wait for both APIs and
+frontend to be healthy and run `docker compose restart nginx`. Stop the stack
+with `docker compose down` to retain PostgreSQL data.
+
+Compose defaults both Prisma URLs to the local postgres service and
+`REDIS_URL` to `redis://redis:6379`. Use a URL-safe local Postgres password.
+To test Supabase instead, set **both** URL overrides as below before startup.
+The local Postgres dependency still starts. The migration job will change
+the selected external database. Use a separate demo project and fresh Redis
+when switching datasets. Never aim this stack at a buyer database.
+
+### Owner checklist for a public deployment
+
+1. **Choose the environment.** Review and push the intended revision yourself.
+   Use separate projects, databases, Redis instances, signing keys and payment
+   credentials for demo and buyer. Both can use the same commit. Never copy the
+   local environment file into hosting. Use each provider's environment settings.
+2. **Data services.** Create a dedicated [Supabase project](https://supabase.com/docs/guides/database/connecting-to-postgres).
+   In Connect, take the transaction pooler on port 6543 for `DATABASE_URL`
+   with `pgbouncer=true&connection_limit=1`. Use direct port 5432 for
+   `DIRECT_URL` or session pooler port 5432 for IPv4-only hosts. Encode password
+   characters, require TLS and keep database tables private from anonymous
+   Data API clients. Create [Upstash Redis](https://upstash.com/docs/redis/howto/connectclient)
+   near the API. Use the TLS Redis protocol URI (`rediss://`) for `REDIS_URL`.
+   The REST endpoint is incompatible with ioredis.
+3. **Storefront.** Import the repository into [Vercel](https://vercel.com/docs/frameworks/frontend/vite).
+   Select the reviewed branch, root `Frontend`, Vite preset, `npm ci`,
+   `npm run build` and output `dist`. Reserve the production vercel.app
+   origin. Set only `VITE_API_URL` and `VITE_DEMO_MODE` for this app.
+   Supply the HTTPS API origin without /api after step 4 and rebuild.
+   All Vite variables are public. The existing vercel.json handles SPA routes.
+4. **API.** Choose one Docker host below. Use production mode, bind all
+   interfaces, use the platform port and set the exact HTTPS storefront
+   origin in the CORS list (comma-separated, no paths or trailing slash).
+   Generate independent, high-entropy access and refresh signing keys.
+   Share them across replicas. Set proxy depth only for a verified fixed
+   trusted ingress path that sanitizes forwarding headers and prevents direct
+   access. Compose trusts one edge. Check the hosted path separately.
+   Leave the metrics token absent to deny scrapes or configure a private token.
+   Keep the fake adapter disabled.
+
+   | API environment | Names |
+   | --- | --- |
+   | Runtime and ingress | `NODE_ENV`, `HOST`, `PORT`, `CLIENT_URLS`, `TRUST_PROXY_HOPS` |
+   | Data and signing | `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET` |
+   | Optional isolation and monitoring | `REDIS_PREFIX`, `METRICS_TOKEN` |
+   | Payments | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
+
+   - **[Render](https://render.com/docs/docker)** — New Web Service, connect the
+     repo, root `Backend`, Docker runtime, Dockerfile `./Dockerfile`, context
+     `.`, default CMD, health path `/ready`. On a plan supporting pre-deploy
+     commands run `npm run db:deploy` there. Otherwise run that command once
+     from a trusted checkout in Backend after `npm ci` with both destination
+     URLs configured before releasing. Deploy and copy the onrender.com URL.
+   - **[Railway](https://docs.railway.com/deployments/pre-deploy-command)** —
+     New Project → GitHub repo, root `/Backend`, Dockerfile builder,
+     pre-deploy `npm run db:deploy`, default start, health path `/ready`.
+     Generate Domain under Networking and use the service port.
+   - **[Fly.io](https://fly.io/docs/reference/configuration/)** — from Backend
+     run `fly launch --no-deploy`. In fly.toml set the HTTP service internal
+     port to 5000, force HTTPS, add an HTTP GET check on `/ready` and set
+     `release_command = "npm run db:deploy"` under `[deploy]`. Configure
+     secrets in Fly, run `fly deploy` and use the fly.dev origin.
+
+   Use the platform load balancer with two web instances where supported.
+   Confirm /health and /ready, including Redis status. Finish step 3 and
+   confirm login, refresh and admin access. Free subdomains can trigger
+   third-party cookie blocking. Test target browsers before taking orders.
+5. **Provision data once.** In a private backend shell configure temporary
+   `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optional `ADMIN_NAME`. Verify the
+   address, run `npm run db:seed:admin` and remove those variables.
+   For a **demo**, enable the Vite demo banner, run `npm run db:seed`,
+   enable `SEED_DEMO_DATA` just for `npm run db:seed:demo`, and use only
+   fake data and Razorpay test keys. For a **buyer**, begin with a clean
+   migrated database, leave demo flags off, skip both sample seeds, load
+   real inventory through admin and use live keys only after activation.
+6. **Payments.** Once the public API exists, open the matching Razorpay
+   mode and [add a webhook](https://razorpay.com/docs/webhooks/setup-edit-payments/)
+   at `https://<backend>/api/payments/webhook`. Select `payment.captured`,
+   `payment.failed` and `order.paid`. Generate a separate webhook secret,
+   save it as `RAZORPAY_WEBHOOK_SECRET` in API settings, redeploy and check
+   successful deliveries and order reconciliation in test mode first.
+7. **Expiry.** Schedule one job per environment every five minutes
+   (`*/5 * * * *`, UTC). Use [Render Cron Job](https://render.com/docs/cronjobs)
+   with the same Backend Docker build and Advanced → Docker Command
+   `npm run payments:expire`, or a separate [Railway cron service](https://docs.railway.com/cron-jobs)
+   with that start command. On Fly use a single [Supercronic worker](https://fly.io/docs/blueprints/supercronic)
+   with that crontab command, installing Supercronic in the worker image.
+   Share `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL` and any `REDIS_PREFIX`.
+   Run once manually and check logs for the expired count and successful exit.
+8. **Domains.** Start with the free provider URLs. Later add shop and API
+   subdomains under one parent domain in each provider's Domains settings,
+   publish the displayed DNS records and wait for HTTPS certificates.
+   Update `CLIENT_URLS`, rebuild Vercel with the new `VITE_API_URL`, update
+   the webhook URL and retest cookies, products and payments before removing
+   old origins. Configure database backups and verify restore before launch.
+
 ## Deployment & Security Readiness
 
 To ensure the application is secure and ready for deployment to platforms like Render or Vercel, the following changes have been made:
 
-1. **Environment Variables**: Replaced hardcoded `localhost:5000` strings with dynamic environment variables (`VITE_API_URL` for the frontend and `CLIENT_URL` for the backend).
+1. **Environment Variables** — Configure `VITE_API_URL` for the frontend and `CLIENT_URLS` for the backend.
 2. **HttpOnly Cookies for Auth**: Moved away from storing JWTs in `localStorage` to prevent Cross-Site Scripting (XSS) attacks. Both the short-lived `accessToken` and long-lived `refreshToken` are now securely set as HttpOnly cookies by the backend.
 3. **Automated Token Refresh**: Implemented a custom API interceptor (`api.js`) on the frontend that automatically catches 401 Unauthorized errors and seamlessly calls a `/refresh` endpoint to obtain a new access token, ensuring uninterrupted user experience.
 4. **Auto-Logout via Idle Timeout**: Added a `useIdleTimeout` hook that tracks user inactivity. If a user is inactive for a defined period (e.g., 15 minutes), the application automatically calls the backend `/logout` endpoint to clear cookies and redirects the user to the login screen.
