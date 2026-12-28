@@ -1,0 +1,18 @@
+**
+!package.json
+!package-lock.json
+!server.js
+!controllers/**
+!lib/**
+!middlewares/**
+!routes/**
+!scripts/**
+!prisma/**
+# Keep local artifacts and credentials outside every layer.
+**/node_modules
+**/.env*
+**/dist
+**/logs
+**/*.log
+**/*.pem
+**/*.key
