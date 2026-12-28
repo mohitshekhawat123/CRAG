@@ -1,3 +1,4 @@
+import Reviews from "./Reviews"
 import React, { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
@@ -90,6 +91,7 @@ const Product = () => {
                         <ProductDetails product={product} />
                     </div>
                 </div>
+                <Reviews key={product.id} product={product} refresh={async () => setProduct(await fetchProduct(id))} />
             </div>
 
             {/* Related Products Footer Section */}

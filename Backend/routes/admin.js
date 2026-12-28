@@ -1,3 +1,4 @@
+import { listReviews, moderate } from "../controllers/reviewController.js";
 import { imageConfig, uploadImage } from "../controllers/imageController.js";
 import { getSystem } from "../controllers/systemController.js";
 import express from "express";
@@ -26,6 +27,8 @@ const router = express.Router();
 // Every admin route: logged in AND role ADMIN, checked server-side.
 router.use(requireAuth, requireRole("ADMIN"));
 
+router.get("/reviews", listReviews);
+router.patch("/reviews/:id", moderate);
 router.get("/images/config", imageConfig);
 router.post("/images", express.raw({ type: "image/*", limit: "5mb", inflate: false }), uploadImage);
 

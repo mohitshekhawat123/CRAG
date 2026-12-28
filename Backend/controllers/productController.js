@@ -42,6 +42,7 @@ export const serializePublicProduct = (product) => {
     description: product.description,
     rating: product.rating,
     reviews: product.reviewCount,
+    reviewList: product.reviews,
     stock,
     inStock: stock > 0,
     sizes,
@@ -116,7 +117,11 @@ export const getProductByIdOrSlug = async (req, res) => {
         status: "ACTIVE",
         OR: [{ id: idOrSlug }, { slug: idOrSlug }],
       },
-      include: productInclude,
+      include: {
+        ...productInclude,
+        reviews: { where: { hidden: false }, orderBy: { updatedAt: "desc" },
+          select: { id: true, rating: true, text: true, updatedAt: true } },
+      },
     });
     if (!product) return res.status(404).json({ error: "Product not found" });
     await sendCatalog(res, { product: serializePublicProduct(product) });

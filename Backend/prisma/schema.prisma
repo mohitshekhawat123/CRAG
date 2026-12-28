@@ -20,6 +20,7 @@ enum ProductStatus {
 }
 
 model User {
+  reviews Review[]
   id            String               @id @default(cuid())
   email         String               @unique
   passwordHash  String
@@ -85,6 +86,7 @@ model Category {
 }
 
 model Product {
+  reviews Review[]
   id            String           @id @default(cuid())
   name          String
   slug          String           @unique
@@ -106,6 +108,20 @@ model Product {
   @@index([status])
   @@index([categoryId])
   @@index([subcategoryId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int
+  text      String
+  hidden    Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, userId])
 }
 
 model ProductVariant {

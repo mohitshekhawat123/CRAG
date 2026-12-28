@@ -53,20 +53,9 @@ const ProductDetails = ({ product }) => {
                 )}
             </div>
 
-            {/* Reviews Summary */}
-            <div className="flex items-center gap-2 mb-8">
-                <div className="flex items-center gap-1 text-yellow-500">
-                    {/* Simple static stars for UI dummy mockup */}
-                    {[...Array(5)].map((_, i) => (
-                        <svg key={i} className={`w-4 h-4 ${i < Math.floor(product.rating || 5) ? 'fill-current' : 'text-gray-300 fill-current'}`} viewBox="0 0 24 24">
-                            <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
-                        </svg>
-                    ))}
-                </div>
-                <span className="text-sm font-medium text-[#6b7280]">
-                    {product.rating || "5.0"} ({product.reviews || 0} reviews)
-                </span>
-            </div>
+            <a href="#reviews" className="inline-block mb-6 py-2 font-semibold underline underline-offset-4">
+                {product.reviews ? `★ ${product.rating.toFixed(1)} (${product.reviews} reviews)` : "No reviews yet"}
+            </a>
 
             {/* Description */}
             <p className="text-base text-[#6b7280] leading-relaxed mb-10">

@@ -80,17 +80,17 @@ export function ProductCard({ product }) {
                     </div>
                 </div>
 
-                <div className="flex items-center gap-1 mt-3">
+                {product.reviews > 0 && <div className="flex items-center gap-1 mt-3">
                     <div className="flex">
                         {[...Array(5)].map((_, i) => (
                             <Star
                                 key={i}
-                                className={`h-4 w-4 ${i < Math.floor(product.rating || 5) ? "fill-yellow-400 text-yellow-400" : "fill-gray-200 text-gray-200"}`}
+                                className={`h-4 w-4 ${i < Math.floor(product.rating) ? "fill-yellow-400 text-yellow-400" : "fill-gray-200 text-gray-200"}`}
                             />
                         ))}
                     </div>
-                    <span className="text-xs text-[#6b7280] ml-1.5 font-medium">({product.reviews || 0} reviews)</span>
-                </div>
+                    <span className="text-xs text-[#6b7280] ml-1.5 font-medium">{product.rating.toFixed(1)} ({product.reviews})</span>
+                </div>}
             </CardContent>
         </Card>
     )
