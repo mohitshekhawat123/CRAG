@@ -1,3 +1,4 @@
+import { imageConfig, uploadImage } from "../controllers/imageController.js";
 import { getSystem } from "../controllers/systemController.js";
 import express from "express";
 import { getAdminStats, listUsers, updateUserRole, updateUserStatus, listAuditLogs } from "../controllers/adminController.js";
@@ -24,6 +25,9 @@ const router = express.Router();
 
 // Every admin route: logged in AND role ADMIN, checked server-side.
 router.use(requireAuth, requireRole("ADMIN"));
+
+router.get("/images/config", imageConfig);
+router.post("/images", express.raw({ type: "image/*", limit: "5mb", inflate: false }), uploadImage);
 
 router.get("/system", getSystem);
 router.get("/stats", getAdminStats);
