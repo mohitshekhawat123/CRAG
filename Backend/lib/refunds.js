@@ -1,3 +1,4 @@
+import { notifyOrder } from "./email.js";
 import prisma from "./prisma.js";
 import { orderInclude, restoreOrderStock } from "./orders.js";
 import { isOnlineEnabled, razorpayConfig, refundPayment } from "./razorpay.js";
@@ -61,7 +62,10 @@ export async function requestRefund(id, user, customer = false) {
     return { order: updated, payment, changed: true };
   });
   if (result.changed && !customer) await logAdminAction(user.id, "order.refund", "Order", id);
-  if (result.order.paymentStatus === "REFUNDED" && result.changed) await invalidateCatalog();
+  if (result.order.paymentStatus === "REFUNDED" && result.changed) {
+    await invalidateCatalog();
+    await notifyOrder(result.order);
+  }
   if (!result.payment) return result.order;
 
   // Do not hold a database transaction over the network. A lost response can
@@ -98,10 +102,13 @@ export async function receiveRefund(entity, processed) {
       } });
     } else {
       await tx.payment.update({ where: { id: payment.id }, data: { status: "REFUNDED" } });
-      await finish(tx, order, entity.id, null);
+      return finish(tx, order, entity.id, null);
     }
     return true;
   });
-  if (changed && processed) await invalidateCatalog();
-  return changed;
+  if (changed && processed) {
+    await invalidateCatalog();
+    await notifyOrder(changed);
+  }
+  return Boolean(changed);
 }

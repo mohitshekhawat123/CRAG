@@ -1,3 +1,4 @@
+import { notifyOrder } from "./email.js";
 import { invalidateCatalog } from "./cache.js";
 import prisma from "./prisma.js";
 import { orderInclude, restoreOrderStock } from "./orders.js";
@@ -18,7 +19,8 @@ export const confirmPaidOrder = async ({
   rawEvent = null,
   note = "Payment confirmed",
 }) => {
-  return prisma.$transaction(async (tx) => {
+  let newlyConfirmed = false;
+  const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
     const order = await tx.order.findUnique({ where: { id: orderId } });
     if (["REFUND_PENDING", "REFUNDED"].includes(order?.paymentStatus))
@@ -41,6 +43,7 @@ export const confirmPaidOrder = async ({
       return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
     }
 
+    newlyConfirmed = order.status === "PENDING";
     const cancelled = order.status === "CANCELLED";
     const nextStatus = order.status === "PENDING" ? "CONFIRMED" : order.status;
     await tx.order.update({
@@ -59,6 +62,8 @@ export const confirmPaidOrder = async ({
     });
     return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
   });
+  if (newlyConfirmed) await notifyOrder(result);
+  return result;
 };
 
 // Marks an unpaid order's payment failed, cancels it and restores the

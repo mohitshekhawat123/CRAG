@@ -1,3 +1,4 @@
+import { notifyOrder } from "../lib/email.js";
 import { requestRefund, RefundError } from "../lib/refunds.js";
 import { log } from "../lib/log.js";
 import prisma from "../lib/prisma.js";
@@ -128,6 +129,7 @@ export const updateAdminOrderStatus = async (req, res) => {
       });
     }
 
+    await notifyOrder(order);
     await logAdminAction(req.user.id, "order.status", "Order", order.id, {
       orderNumber: order.orderNumber,
       from: existing.status,

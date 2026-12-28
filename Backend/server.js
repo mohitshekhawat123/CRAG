@@ -1,3 +1,4 @@
+import { reportEmailConfig } from "./lib/email.js";
 import { hostname } from "node:os";
 import { observeRequest } from "./middlewares/observe.js";
 import { scrape } from "./lib/metrics.js";
@@ -113,4 +114,5 @@ const server = app.listen(Number(PORT), process.env.HOST || undefined, error => 
     process.exit(1);
   }
   log("info", "listening", { port: server.address().port });
+  reportEmailConfig();
 });
