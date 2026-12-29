@@ -226,7 +226,24 @@ model Address {
   @@index([userId])
 }
 
+model Coupon {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  kind          String
+  value         Int
+  minimumPaise  Int      @default(0)
+  expiresAt     DateTime
+  usageLimit    Int
+  usedCount     Int      @default(0)
+  active        Boolean  @default(true)
+  orders        Order[]
+}
+
 model Order {
+  couponId      String?
+  coupon        Coupon? @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  couponCode    String?
+  discountPaise Int @default(0)
   id              String               @id @default(cuid())
   orderNumber     String               @unique
   userId          String

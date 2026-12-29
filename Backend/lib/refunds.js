@@ -1,3 +1,4 @@
+import { releaseCoupon } from "./coupons.js";
 import { notifyOrder } from "./email.js";
 import prisma from "./prisma.js";
 import { orderInclude, restoreOrderStock } from "./orders.js";
@@ -20,6 +21,7 @@ async function lockOrder(tx, id) {
 
 async function finish(tx, order, refundId, actor) {
   if (["PENDING", "CONFIRMED"].includes(order.status)) await restoreOrderStock(tx, order);
+  await releaseCoupon(tx, order);
   return tx.order.update({
     where: { id: order.id },
     data: {

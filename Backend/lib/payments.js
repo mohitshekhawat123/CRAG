@@ -1,3 +1,4 @@
+import { releaseCoupon } from "./coupons.js";
 import { notifyOrder } from "./email.js";
 import { invalidateCatalog } from "./cache.js";
 import prisma from "./prisma.js";
@@ -113,6 +114,7 @@ export const failUnpaidOrder = async ({
       return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
     }
     await restoreOrderStock(tx, order);
+    await releaseCoupon(tx, order);
     await tx.orderStatusHistory.create({
       data: { orderId, status: "CANCELLED", note, changedById: null },
     });

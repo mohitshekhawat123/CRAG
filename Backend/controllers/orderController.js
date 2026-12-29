@@ -1,3 +1,4 @@
+import { reserveCoupon, CouponError, releaseCoupon } from "../lib/coupons.js";
 import { requestRefund, RefundError } from "../lib/refunds.js";
 import { ordersPlaced } from "../lib/metrics.js";
 import { log } from "../lib/log.js";
@@ -160,6 +161,11 @@ export const createOrder = async (req, res) => {
           );
           const shippingPaise = shippingForSubtotal(subtotalPaise);
 
+          const savings = await reserveCoupon(tx, req.body.couponCode, subtotalPaise);
+          const totalPaise = subtotalPaise + shippingPaise - savings.discountPaise;
+          if (paymentMethod === "RAZORPAY" && totalPaise < 100)
+            throw new CheckoutError(400, "Use COD for orders below ₹1.");
+
           if (inlineAddress && saveAddress) {
             const count = await tx.address.count({ where: { userId: req.user.id } });
             await tx.address.create({
@@ -180,7 +186,8 @@ export const createOrder = async (req, res) => {
                   : null,
               subtotalPaise,
               shippingPaise,
-              totalPaise: subtotalPaise + shippingPaise,
+              ...savings,
+              totalPaise,
               shippingAddress,
               idempotencyKey,
               items: {
@@ -252,7 +259,8 @@ export const createOrder = async (req, res) => {
     }
     return res.status(500).json({ error: "Failed to place order" });
   } catch (err) {
-    if (err instanceof CheckoutError || err instanceof RefundError) {
+    if (err instanceof CouponError) return res.status(400).json({ error: err.message });
+    if (err instanceof CheckoutError) {
       return res.status(err.status).json({ error: err.message });
     }
     log("error", "createOrder error");
@@ -328,6 +336,7 @@ export const cancelOrderById = async (orderId, changedById, note) => {
       throw new CheckoutError(400, "Order status changed, please retry");
     }
     await restoreOrderStock(tx, order);
+    await releaseCoupon(tx, order);
     await tx.orderStatusHistory.create({
       data: { orderId, status: "CANCELLED", note, changedById },
     });
@@ -349,7 +358,7 @@ export const cancelMyOrder = async (req, res) => {
       : await cancelOrderById(existing.id, req.user.id, "Cancelled by customer");
     res.json({ order: serializeOrder(order) });
   } catch (err) {
-    if (err instanceof CheckoutError) {
+    if (err instanceof CheckoutError || err instanceof RefundError) {
       return res.status(err.status).json({ error: err.message });
     }
     log("error", "cancelMyOrder error");

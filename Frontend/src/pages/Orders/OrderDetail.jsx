@@ -143,6 +143,7 @@ const OrderDetail = () => {
               </ul>
               <div className="border-t border-gray-100 mt-4 pt-4 space-y-2 text-sm">
                 <p className="flex justify-between"><span className="text-[#6b7280]">Subtotal</span><span className="font-semibold">{formatRupees(order.subtotal)}</span></p>
+                {order.couponCode && <p className="flex justify-between gap-2 break-all text-green-800"><span>Discount ({order.couponCode})</span><span>−{formatRupees(order.discountPaise / 100)}</span></p>}
                 <p className="flex justify-between"><span className="text-[#6b7280]">Shipping</span><span className="font-semibold">{order.shipping === 0 ? "Free" : formatRupees(order.shipping)}</span></p>
                 <p className="flex justify-between text-base font-black text-[#111111]"><span>Total</span><span>{formatRupees(order.total)}</span></p>
                 <p className="text-xs text-gray-400">Prices include taxes.</p>

@@ -234,6 +234,7 @@ const AdminOrders = () => {
             </ul>
             <div className="mt-4 space-y-1.5 border-t border-gray-100 pt-4 text-sm">
               <p className="flex justify-between"><span className="text-gray-500">Subtotal</span><span className="font-semibold">{formatRupees(selected.subtotalPaise)}</span></p>
+              {selected.couponCode && <p className="flex justify-between gap-2 break-all text-green-800"><span>Discount ({selected.couponCode})</span><span>−{formatRupees(selected.discountPaise)}</span></p>}
               <p className="flex justify-between"><span className="text-gray-500">Shipping</span><span className="font-semibold">{selected.shippingPaise === 0 ? "Free" : formatRupees(selected.shippingPaise)}</span></p>
               <p className="flex justify-between text-base font-black"><span>Total</span><span>{formatRupees(selected.totalPaise)}</span></p>
             </div>

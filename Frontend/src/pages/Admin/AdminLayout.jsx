@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  Star, Activity, LayoutDashboard, Package, FolderTree, Users, ScrollText, ClipboardList,
+  Ticket, Star, Activity, LayoutDashboard, Package, FolderTree, Users, ScrollText, ClipboardList,
   Store, LogOut, Menu, X, ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -11,6 +11,7 @@ const NAV = [
   { to: "/admin/orders", label: "Orders", icon: <ClipboardList size={20} /> },
   { to: "/admin/products", label: "Products", icon: <Package size={20} /> },
   { to: "/admin/categories", label: "Categories", icon: <FolderTree size={20} /> },
+  { to: "/admin/coupons", label: "Coupons", icon: <Ticket size={20} /> },
   { to: "/admin/reviews", label: "Reviews", icon: <Star size={20} /> },
   { to: "/admin/users", label: "Users", icon: <Users size={20} /> },
   { to: "/admin/system", label: "System Health", icon: <Activity size={20} /> },

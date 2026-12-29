@@ -1,3 +1,4 @@
+import { listCoupons, changeCoupon } from "../controllers/couponController.js";
 import { listReviews, moderate } from "../controllers/reviewController.js";
 import { imageConfig, uploadImage } from "../controllers/imageController.js";
 import { getSystem } from "../controllers/systemController.js";
@@ -27,6 +28,8 @@ const router = express.Router();
 // Every admin route: logged in AND role ADMIN, checked server-side.
 router.use(requireAuth, requireRole("ADMIN"));
 
+router.route("/coupons").get(listCoupons).post(changeCoupon);
+router.route("/coupons/:id").patch(changeCoupon).delete(changeCoupon);
 router.get("/reviews", listReviews);
 router.patch("/reviews/:id", moderate);
 router.get("/images/config", imageConfig);
