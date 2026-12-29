@@ -38,7 +38,8 @@ async function start(url, mode = "test") {
     assert(i < 150 && child.exitCode === null, "Test API failed to start");
     await wait(100);
   }
-  const port = JSON.parse(stdout.trim().split("\n")[0]).port;
+  const port = stdout.trim().split("\n").map(line => JSON.parse(line))
+    .find(line => line.event === "listening").port;
   return async (path, { method, body, cookie, status = 200, headers } = {}) => {
     const response = await fetch("http://127.0.0.1:" + port + path, {
       method: method ?? (body ? "POST" : "GET"),
@@ -87,7 +88,7 @@ try {
     execFileSync(process.execPath, args, { env, stdio: "ignore" });
   }
   const api = await start(redis.href);
-  const peer = await start(redis.href);
+  const peer = await start(`REDIS_URL="${redis.href}"`);
   for (const request of [api, peer]) {
     for (let i = 0; i < 20 && (await request("/ready")).data.redis.status !== "ok"; i++) await wait(100);
     assert.equal((await request("/ready")).data.redis.status, "ok");
@@ -179,6 +180,8 @@ try {
     await checkLoginLimit(local);
     process.stdout.write("PASS " + state + " Redis: catalog, login, checkout, local limits\n");
   }
+  const invalid = await start("https://default:" + password + "@example.invalid");
+  assert.equal((await invalid("/ready")).data.redis.status, "unavailable");
   const prod = await start("", "production");
   await prod("/metrics", { status: 401 });
   await prod("/metrics", { headers: { authorization: "Bearer " + env.METRICS_TOKEN } });
@@ -186,6 +189,10 @@ try {
   const text = logs.map(read => read()).join("");
   for (const secret of forbidden) assert(!text.includes(secret), "Sensitive log field");
   const lines = text.trim().split("\n").map(line => JSON.parse(line));
+  assert(lines.some(line => line.event === "Redis ready"));
+  const warnings = lines.filter(line => line.event === "Redis unavailable");
+  assert(warnings.some(line => line.reason === "invalid_url"));
+  assert.equal(warnings.filter(line => line.reason === "ECONNREFUSED").length, 1);
   assert(lines.some(line => line.userId && line.route === list && line.cache === "HIT"));
   assert(lines.some(line => line.userId && line.route === system));
   assert(lines.every(line => line.timestamp && line.level && (line.event !== "request" ||
