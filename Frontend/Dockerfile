@@ -4,6 +4,7 @@ COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 ARG VITE_API_URL=/
+ARG VITE_SITE_URL=http://localhost:8080
 ARG VITE_DEMO_MODE=false
 RUN npm run build
 

@@ -1,5 +1,25 @@
 @import "tailwindcss";
 
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #2563eb !important;
+  outline-offset: 3px;
+}
+.admin-shell :is(button, nav a), .checkout button, footer a { min-height: 44px; }
+.admin-shell :is(button, input:not([type=checkbox]), select) { min-width: 0; }
+.admin-shell button[aria-label] { min-width: 44px; }
+.admin-shell :is(main, aside), .checkout { overflow-wrap: anywhere; }
+.admin-shell table { overflow-wrap: normal; }
+@media (max-width: 420px) {
+  .admin-shell main { padding-inline: 12px; }
+  .admin-shell main > .flex { flex-wrap: wrap; }
+  .admin-shell main :is(input:not([type=checkbox]), select), .checkout input { font-size: 16px; }
+  .admin-shell main :is(input, select) { max-width: 100%; }
+  .checkout section { padding: 18px; }
+  .checkout label, .checkout li > span { min-width: 0; }
+  .checkout li > span:last-child { flex-shrink: 0; }
+}
+
+
 :root {
   --background: oklch(0.985 0.005 75);
   --foreground: oklch(0.15 0.01 75);

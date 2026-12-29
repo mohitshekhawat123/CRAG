@@ -226,7 +226,7 @@ const Checkout = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8f8f8] py-12 md:py-16">
+    <div className="checkout min-h-screen bg-[#f8f8f8] py-8 md:py-16">
       <div className="container mx-auto px-4 md:px-8 max-w-6xl">
         <h1 className="text-3xl md:text-4xl font-extrabold text-[#111111] mb-10 tracking-tight">
           Checkout
@@ -297,6 +297,8 @@ const Checkout = () => {
                         </span>
                         <input
                           className={inputCls}
+                          autoComplete={({ fullName: "name", phone: "tel", line1: "address-line1", line2: "address-line2", city: "address-level2", state: "address-level1", pincode: "postal-code", country: "country-name" })[field]}
+                          inputMode={["phone", "pincode"].includes(field) ? "numeric" : undefined}
                           value={form[field]}
                           onChange={(e) => setForm({ ...form, [field]: e.target.value })}
                         />
@@ -372,7 +374,7 @@ const Checkout = () => {
           </div>
 
           {/* Summary */}
-          <aside className="w-full lg:w-[38%] bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 sticky top-24">
+          <aside className="w-full lg:w-[38%] bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-8 lg:sticky lg:top-24">
             <h2 className="text-xl font-bold text-[#111111] mb-5">Order summary</h2>
             <ul className="space-y-3 mb-5">
               {cartItems.map((item) => (

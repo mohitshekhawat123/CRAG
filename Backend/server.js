@@ -60,6 +60,17 @@ app.use(cookieParser());
 
 app.get("/metrics", scrape);
 
+// Static hosts build a sitemap at release time. Compose can use live slugs.
+app.get("/sitemap.xml", async (_req, res) => {
+  const origin = new URL(allowedOrigins[0]).origin;
+  const paths = ["/", "/products", "/categories", "/new-arrivals", "/collections", "/sale",
+    "/contacts", "/about", "/terms", "/privacy", "/refunds", "/shipping"];
+  const products = await prisma.product.findMany({ where: { status: "ACTIVE" }, select: { slug: true } });
+  for (const { slug } of products) paths.push("/product/" + encodeURIComponent(slug));
+  res.type("application/xml").send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+    paths.map(path => "<url><loc>" + origin + path + "</loc></url>").join("") + "</urlset>");
+});
+
 // Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/cart", cartRoutes);

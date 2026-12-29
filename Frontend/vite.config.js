@@ -1,3 +1,4 @@
+import seoBuild from "./seo-build.js"
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -10,7 +11,7 @@ const __dirname = path.dirname(__filename)
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [ tailwindcss(),
-    react()],
+    react(), seoBuild()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
