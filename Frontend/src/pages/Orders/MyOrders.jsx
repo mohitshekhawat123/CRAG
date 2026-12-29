@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Package } from "lucide-react";
 import { apiJson, formatRupees, StatusBadge } from "../../utils/ordersApi.jsx";
 
-const FILTERS = ["", "PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"];
+const FILTERS = ["", "PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"];
 
 const MyOrders = () => {
   const [orders, setOrders] = useState([]);
@@ -88,7 +88,7 @@ const MyOrders = () => {
                       {order.paymentStatus}
                       {order.paymentMethod === "RAZORPAY" &&
                       order.status === "PENDING" &&
-                      order.paymentStatus !== "PAID" ? (
+                      order.paymentStatus === "PENDING" ? (
                         <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                           PAY NOW
                         </span>

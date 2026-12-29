@@ -117,11 +117,13 @@ const AdminOrders = () => {
           <input
             value={q}
             onChange={(e) => { setQ(e.target.value); setPage(1); }}
+            aria-label="Find orders"
             placeholder="Search order number or customer email…"
             className="w-full rounded-xl border border-gray-200 bg-white py-3 pl-10 pr-4 text-sm font-medium outline-none focus:border-[#111111]"
           />
         </label>
         <select
+          aria-label="Filter by status"
           value={status}
           onChange={(e) => { setStatus(e.target.value); setPage(1); }}
           className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold outline-none focus:border-[#111111]"
@@ -158,6 +160,13 @@ const AdminOrders = () => {
               <tr
                 key={order.id}
                 onClick={() => openDetail(order)}
+                tabIndex={0}
+                onKeyDown={event => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    openDetail(order);
+                  }
+                }}
                 className="cursor-pointer border-b border-gray-50 hover:bg-[#f8f8f8]"
               >
                 <td className="px-5 py-4 font-extrabold text-[#111111]">{order.orderNumber}</td>

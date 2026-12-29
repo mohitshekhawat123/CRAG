@@ -41,7 +41,7 @@ const Checkout = () => {
   const orderId = params.get("order");
   const order = placedOrder?.id === orderId ? placedOrder : null;
   const pending = orderId && (!order || (order.paymentMethod === "RAZORPAY" &&
-    order.paymentStatus !== "PAID" && order.status === "PENDING"));
+    order.paymentStatus === "PENDING" && order.status === "PENDING"));
   const idempotencyKeyRef = useRef(crypto.randomUUID());
 
   const shipping = shippingFor(cartSubtotal);
@@ -153,12 +153,14 @@ const Checkout = () => {
     }
   };
 
-  if (pending || order?.status === "CANCELLED") {
+  const refund = ["REFUNDED", "REFUND_PENDING"].includes(order?.paymentStatus);
+  if (refund || pending || order?.status === "CANCELLED") {
     return (
       <div className="min-h-[70vh] bg-[#f8f8f8] flex items-center justify-center p-4">
         <div className="bg-white max-w-lg w-full rounded-3xl p-10 text-center shadow-sm" role="status">
           <h1 className="text-2xl font-bold mb-3">
-            {order?.status === "CANCELLED" ? "Order cancelled" : order ? "Payment pending" : "Checking order status"}
+            {refund ? (order.paymentStatus === "REFUNDED" ? "Refund processed" : "Refund pending") :
+              order?.status === "CANCELLED" ? "Order cancelled" : order ? "Payment pending" : "Checking order status"}
           </h1>
           {order && <p className="mb-4">Order {order.orderNumber} · {formatRupees(order.total)}</p>}
           {error && <p className="mb-4 text-sm text-amber-800">{error}</p>}

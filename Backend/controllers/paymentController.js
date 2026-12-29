@@ -104,11 +104,25 @@ export const razorpayWebhook = async (req, res) => {
     req.get("x-razorpay-event-id") ||
     `${eventType}:${refund?.id ?? providerPaymentId ?? providerOrderId ?? "unknown"}`;
 
+  const event = { providerEventId: String(eventId), eventType, payload };
+  // Record the refund and its dedupe key together so a crash cannot lose a refund.
+  if (["refund.created", "refund.processed"].includes(eventType)) {
+    try {
+      const accepted = await receiveRefund(refund, event);
+      return res.json({ received: true, ignored: !accepted });
+    } catch (err) {
+      if (err.code === "P2002" && String(err.meta?.target).includes("providerEventId"))
+        return res.json({ received: true, duplicate: true });
+      log("error", "Refund event failed");
+      return res.status(500).json({ error: "Refund event failed" });
+    }
+  }
+
   // Record first for dedupe; removed again if processing fails so
   // Razorpay's retry is not swallowed.
   try {
     await prisma.paymentEvent.create({
-      data: { providerEventId: String(eventId), eventType, payload },
+      data: event,
     });
   } catch (err) {
     if (err.code === "P2002") {
@@ -119,10 +133,6 @@ export const razorpayWebhook = async (req, res) => {
   }
 
   try {
-    if (["refund.created", "refund.processed"].includes(eventType)) {
-      const accepted = await receiveRefund(refund, eventType === "refund.processed");
-      return res.json({ received: true, ignored: !accepted });
-    }
     const handled = ["payment.captured", "order.paid", "payment.failed"];
     if (!handled.includes(eventType) || !providerOrderId) {
       return res.json({ received: true, ignored: true });

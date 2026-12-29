@@ -36,9 +36,9 @@ export async function requestRefund(id, user, customer = false) {
   const result = await prisma.$transaction(async tx => {
     const order = await lockOrder(tx, id);
     if (!order || (customer && order.userId !== user.id)) throw new RefundError(404, "Order not found");
-    if (order.paymentStatus === "REFUNDED") return { order };
     if (customer && !["PENDING", "CONFIRMED"].includes(order.status))
       throw new RefundError(409, "Orders cannot be cancelled after shipping");
+    if (order.paymentStatus === "REFUNDED") return { order };
     if (!["PAID", "REFUND_PENDING"].includes(order.paymentStatus))
       throw new RefundError(409, "Only paid orders can be refunded");
     const online = order.paymentMethod === "RAZORPAY";
@@ -85,14 +85,16 @@ export async function requestRefund(id, user, customer = false) {
   return prisma.order.findUnique({ where: { id }, include: orderInclude });
 }
 
-export async function receiveRefund(entity, processed) {
-  if (!entity?.id || !entity.payment_id || (processed && entity.status !== "processed")) return false;
-  const payment = await prisma.payment.findFirst({
-    where: { providerPaymentId: entity.payment_id, status: "PAID" },
-  });
-  if (!payment || entity.amount !== payment.amountPaise ||
-      (entity.currency && entity.currency !== payment.currency)) return false;
+export async function receiveRefund(entity, event) {
+  const processed = event.eventType === "refund.processed";
   const changed = await prisma.$transaction(async tx => {
+    await tx.paymentEvent.create({ data: event });
+    if (!entity?.id || !entity.payment_id || (processed && entity.status !== "processed")) return false;
+    const payment = await tx.payment.findFirst({
+      where: { providerPaymentId: entity.payment_id, status: "PAID" },
+    });
+    if (!payment || entity.amount !== payment.amountPaise ||
+        (entity.currency && entity.currency !== payment.currency)) return false;
     const order = await lockOrder(tx, payment.orderId);
     if (!order || order.totalPaise !== entity.amount ||
         !["PAID", "REFUND_PENDING"].includes(order.paymentStatus) ||
