@@ -2,7 +2,7 @@ import crypto from "crypto";
 
 // Phase 4 money rules. All amounts are integer paise, always calculated
 // on the server — frontend totals/prices are never trusted. Prices
-// include tax; there is no separate tax line. Coupons are a later phase.
+// include tax; there is no separate tax line.
 export const FREE_SHIPPING_THRESHOLD_PAISE = 99900; // ₹999
 export const SHIPPING_FEE_PAISE = 7900; // ₹79
 
@@ -100,6 +100,10 @@ export const serializeOrder = (order, { includeUser = false } = {}) => ({
   status: order.status,
   paymentMethod: order.paymentMethod,
   paymentStatus: order.paymentStatus,
+  refundId: order.refundId,
+  refundRequestedAt: order.refundRequestedAt,
+  couponCode: order.couponCode,
+  discountPaise: order.discountPaise,
   subtotalPaise: order.subtotalPaise,
   shippingPaise: order.shippingPaise,
   totalPaise: order.totalPaise,

@@ -41,11 +41,30 @@ const Checkout = () => {
   const orderId = params.get("order");
   const order = placedOrder?.id === orderId ? placedOrder : null;
   const pending = orderId && (!order || (order.paymentMethod === "RAZORPAY" &&
-    order.paymentStatus !== "PAID" && order.status === "PENDING"));
+    order.paymentStatus === "PENDING" && order.status === "PENDING"));
   const idempotencyKeyRef = useRef(crypto.randomUUID());
 
   const shipping = shippingFor(cartSubtotal);
-  const total = cartSubtotal + shipping;
+  const [code, setCode] = useState("");
+  const [coupon, setCoupon] = useState(null);
+  const [couponError, setCouponError] = useState("");
+  const [checking, setChecking] = useState(false);
+  const subtotalPaise = Math.round(cartSubtotal * 100);
+  const applied = coupon?.subtotalPaise === subtotalPaise ? coupon : null;
+  const total = (subtotalPaise + shipping * 100 - (applied?.discountPaise || 0)) / 100;
+
+  async function applyCoupon() {
+    setChecking(true);
+    setCouponError("");
+    try {
+      const result = await apiJson("/api/orders/coupon", {
+        method: "POST", body: JSON.stringify({ couponCode: code }),
+      });
+      setCoupon(result);
+      setCode(result.couponCode);
+    } catch (err) { setCouponError(err.message); }
+    finally { setChecking(false); }
+  }
   const awayFromFree = FREE_SHIPPING_THRESHOLD - cartSubtotal;
 
   useEffect(() => {
@@ -92,7 +111,8 @@ const Checkout = () => {
   };
 
   const placeOrder = async () => {
-    if (placing) return;
+    if (placing || checking) return;
+    if (code.trim() && !applied) return setCouponError("Apply or clear the code before placing your order.");
     setError("");
     if (!showForm && !selectedAddressId) {
       setError("Please select or add a delivery address.");
@@ -103,6 +123,7 @@ const Checkout = () => {
       const body = showForm
         ? { address: form, saveAddress, paymentMethod }
         : { addressId: selectedAddressId, paymentMethod };
+      if (applied) body.couponCode = applied.couponCode;
       const data = await apiJson("/api/orders", {
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKeyRef.current },
@@ -132,12 +153,14 @@ const Checkout = () => {
     }
   };
 
-  if (pending || order?.status === "CANCELLED") {
+  const refund = ["REFUNDED", "REFUND_PENDING"].includes(order?.paymentStatus);
+  if (refund || pending || order?.status === "CANCELLED") {
     return (
       <div className="min-h-[70vh] bg-[#f8f8f8] flex items-center justify-center p-4">
         <div className="bg-white max-w-lg w-full rounded-3xl p-10 text-center shadow-sm" role="status">
           <h1 className="text-2xl font-bold mb-3">
-            {order?.status === "CANCELLED" ? "Order cancelled" : order ? "Payment pending" : "Checking order status"}
+            {refund ? (order.paymentStatus === "REFUNDED" ? "Refund processed" : "Refund pending") :
+              order?.status === "CANCELLED" ? "Order cancelled" : order ? "Payment pending" : "Checking order status"}
           </h1>
           {order && <p className="mb-4">Order {order.orderNumber} · {formatRupees(order.total)}</p>}
           {error && <p className="mb-4 text-sm text-amber-800">{error}</p>}
@@ -205,7 +228,7 @@ const Checkout = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8f8f8] py-12 md:py-16">
+    <div className="checkout min-h-screen bg-[#f8f8f8] py-8 md:py-16">
       <div className="container mx-auto px-4 md:px-8 max-w-6xl">
         <h1 className="text-3xl md:text-4xl font-extrabold text-[#111111] mb-10 tracking-tight">
           Checkout
@@ -276,6 +299,8 @@ const Checkout = () => {
                         </span>
                         <input
                           className={inputCls}
+                          autoComplete={({ fullName: "name", phone: "tel", line1: "address-line1", line2: "address-line2", city: "address-level2", state: "address-level1", pincode: "postal-code", country: "country-name" })[field]}
+                          inputMode={["phone", "pincode"].includes(field) ? "numeric" : undefined}
                           value={form[field]}
                           onChange={(e) => setForm({ ...form, [field]: e.target.value })}
                         />
@@ -351,7 +376,7 @@ const Checkout = () => {
           </div>
 
           {/* Summary */}
-          <aside className="w-full lg:w-[38%] bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 sticky top-24">
+          <aside className="w-full lg:w-[38%] bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-8 lg:sticky lg:top-24">
             <h2 className="text-xl font-bold text-[#111111] mb-5">Order summary</h2>
             <ul className="space-y-3 mb-5">
               {cartItems.map((item) => (
@@ -382,11 +407,27 @@ const Checkout = () => {
                 <Truck className="w-4 h-4" /> You unlocked free shipping
               </p>
             )}
+            <label className="text-sm font-semibold" htmlFor="coupon">Coupon code</label>
+            <div className="flex gap-2 mt-1 mb-3">
+              <input id="coupon" value={code} maxLength={32} disabled={checking || placing || !!applied}
+                className={inputCls + " min-w-0 uppercase"}
+                onChange={e => { setCode(e.target.value); setCoupon(null); setCouponError(""); }} />
+              <button type="button" className="border rounded-xl px-4 font-semibold disabled:opacity-50"
+                disabled={placing || checking || !code.trim()}
+                onClick={applied ? () => { setCoupon(null); setCode(""); } : applyCoupon}>
+                {applied ? "Remove" : checking ? "Checking…" : "Apply"}
+              </button>
+            </div>
+            <p role="alert" className="text-sm text-red-700 mb-3">{couponError}</p>
             <ul className="text-sm space-y-3 border-t border-gray-100 pt-4">
               <li className="flex justify-between">
                 <span className="text-[#6b7280]">Subtotal</span>
                 <span className="font-semibold text-[#111111]">{formatRupees(cartSubtotal)}</span>
               </li>
+              {applied && <li className="flex justify-between text-green-800 break-all gap-2">
+                <span>Discount ({applied.couponCode})</span>
+                <span>−{formatRupees(applied.discountPaise / 100)}</span>
+              </li>}
               <li className="flex justify-between">
                 <span className="text-[#6b7280]">Shipping</span>
                 <span className="font-semibold text-[#111111]">
@@ -406,7 +447,7 @@ const Checkout = () => {
             )}
             <button
               onClick={placeOrder}
-              disabled={placing}
+              disabled={placing || checking}
               className="w-full rounded-xl bg-[#111111] py-4 text-base font-bold text-white hover:bg-black/90 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {placing

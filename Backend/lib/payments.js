@@ -1,3 +1,5 @@
+import { releaseCoupon } from "./coupons.js";
+import { notifyOrder } from "./email.js";
 import { invalidateCatalog } from "./cache.js";
 import prisma from "./prisma.js";
 import { orderInclude, restoreOrderStock } from "./orders.js";
@@ -18,8 +20,12 @@ export const confirmPaidOrder = async ({
   rawEvent = null,
   note = "Payment confirmed",
 }) => {
-  return prisma.$transaction(async (tx) => {
+  let newlyConfirmed = false;
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
     const order = await tx.order.findUnique({ where: { id: orderId } });
+    if (["REFUND_PENDING", "REFUNDED"].includes(order?.paymentStatus))
+      return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
     if (!order) return null;
 
     if (providerOrderId) {
@@ -38,6 +44,7 @@ export const confirmPaidOrder = async ({
       return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
     }
 
+    newlyConfirmed = order.status === "PENDING";
     const cancelled = order.status === "CANCELLED";
     const nextStatus = order.status === "PENDING" ? "CONFIRMED" : order.status;
     await tx.order.update({
@@ -56,6 +63,8 @@ export const confirmPaidOrder = async ({
     });
     return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
   });
+  if (newlyConfirmed) await notifyOrder(result);
+  return result;
 };
 
 // Marks an unpaid order's payment failed, cancels it and restores the
@@ -78,7 +87,7 @@ export const failUnpaidOrder = async ({
 
     if (providerOrderId) {
       await tx.payment.updateMany({
-        where: { providerOrderId, orderId, status: { not: "PAID" } },
+        where: { providerOrderId, orderId, status: { in: ["CREATED", "FAILED"] } },
         data: {
           status: "FAILED",
           ...(providerPaymentId ? { providerPaymentId } : {}),
@@ -88,12 +97,12 @@ export const failUnpaidOrder = async ({
       });
     }
 
-    if (order.paymentStatus === "PAID" || order.status !== "PENDING") {
+    if (order.paymentStatus !== "PENDING" || order.status !== "PENDING") {
       return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
     }
 
     const updated = await tx.order.updateMany({
-      where: { id: orderId, status: "PENDING", paymentStatus: { not: "PAID" } },
+      where: { id: orderId, status: "PENDING", paymentStatus: "PENDING" },
       data: {
         status: "CANCELLED",
         paymentStatus: "FAILED",
@@ -105,6 +114,7 @@ export const failUnpaidOrder = async ({
       return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
     }
     await restoreOrderStock(tx, order);
+    await releaseCoupon(tx, order);
     await tx.orderStatusHistory.create({
       data: { orderId, status: "CANCELLED", note, changedById: null },
     });
@@ -122,7 +132,7 @@ export const expireUnpaidOrders = async (now = new Date()) => {
     where: {
       paymentMethod: "RAZORPAY",
       status: "PENDING",
-      paymentStatus: { not: "PAID" },
+      paymentStatus: "PENDING",
       paymentExpiresAt: { lt: now },
     },
     select: { id: true, orderNumber: true },

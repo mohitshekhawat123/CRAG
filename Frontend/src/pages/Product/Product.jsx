@@ -1,3 +1,5 @@
+import { setMeta } from "../../seo"
+import Reviews from "./Reviews"
 import React, { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
@@ -24,6 +26,7 @@ const Product = () => {
                 if (cancelled) return
                 setProduct(found)
                 if (found) {
+                    setMeta('/product/' + found.slug, found)
                     const related = await fetchProducts({ category: found.category, limit: 5, page: 1 }).catch(() => [])
                     if (!cancelled) setRelatedProducts(related.filter(p => p.id !== found.id).slice(0, 4))
                 }
@@ -82,7 +85,7 @@ const Product = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16">
                     {/* Left Column: Image Gallery */}
                     <div className="w-full">
-                        <ProductGallery images={product.images} />
+                        <ProductGallery images={product.images} name={product.name} />
                     </div>
 
                     {/* Right Column: Details & Actions */}
@@ -90,6 +93,7 @@ const Product = () => {
                         <ProductDetails product={product} />
                     </div>
                 </div>
+                <Reviews key={product.id} product={product} refresh={async () => setProduct(await fetchProduct(id))} />
             </div>
 
             {/* Related Products Footer Section */}

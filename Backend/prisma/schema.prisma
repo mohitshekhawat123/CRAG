@@ -20,6 +20,7 @@ enum ProductStatus {
 }
 
 model User {
+  reviews Review[]
   id            String               @id @default(cuid())
   email         String               @unique
   passwordHash  String
@@ -85,6 +86,7 @@ model Category {
 }
 
 model Product {
+  reviews Review[]
   id            String           @id @default(cuid())
   name          String
   slug          String           @unique
@@ -106,6 +108,20 @@ model Product {
   @@index([status])
   @@index([categoryId])
   @@index([subcategoryId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int
+  text      String
+  hidden    Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, userId])
 }
 
 model ProductVariant {
@@ -164,6 +180,7 @@ enum OrderStatus {
   SHIPPED
   DELIVERED
   CANCELLED
+  REFUNDED
 }
 
 enum PaymentMethod {
@@ -179,9 +196,11 @@ enum PaymentRecordStatus {
   CREATED
   PAID
   FAILED
+  REFUNDED
 }
 
 enum PaymentStatus {
+  REFUND_PENDING
   PENDING
   PAID
   FAILED
@@ -207,7 +226,24 @@ model Address {
   @@index([userId])
 }
 
+model Coupon {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  kind          String
+  value         Int
+  minimumPaise  Int      @default(0)
+  expiresAt     DateTime
+  usageLimit    Int
+  usedCount     Int      @default(0)
+  active        Boolean  @default(true)
+  orders        Order[]
+}
+
 model Order {
+  couponId      String?
+  coupon        Coupon? @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  couponCode    String?
+  discountPaise Int @default(0)
   id              String               @id @default(cuid())
   orderNumber     String               @unique
   userId          String
@@ -222,6 +258,8 @@ model Order {
   idempotencyKey  String
   // Online orders reserve stock while payment is pending; after this
   // instant the unpaid order may be expired and stock restored.
+  refundRequestedAt DateTime?
+  refundId String? @unique
   paymentExpiresAt DateTime?
   placedAt        DateTime             @default(now())
   deliveredAt     DateTime?

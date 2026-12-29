@@ -1,3 +1,4 @@
+import { receiveRefund } from "../lib/refunds.js";
 import { log } from "../lib/log.js";
 import prisma from "../lib/prisma.js";
 import { serializeOrder } from "../lib/orders.js";
@@ -98,15 +99,30 @@ export const razorpayWebhook = async (req, res) => {
   const entity = payload.payload?.payment?.entity ?? {};
   const providerOrderId = entity.order_id ? String(entity.order_id) : null;
   const providerPaymentId = entity.id ? String(entity.id) : null;
+  const refund = payload.payload?.refund?.entity;
   const eventId =
     req.get("x-razorpay-event-id") ||
-    `${eventType}:${providerPaymentId ?? providerOrderId ?? "unknown"}`;
+    `${eventType}:${refund?.id ?? providerPaymentId ?? providerOrderId ?? "unknown"}`;
+
+  const event = { providerEventId: String(eventId), eventType, payload };
+  // Record the refund and its dedupe key together so a crash cannot lose a refund.
+  if (["refund.created", "refund.processed"].includes(eventType)) {
+    try {
+      const accepted = await receiveRefund(refund, event);
+      return res.json({ received: true, ignored: !accepted });
+    } catch (err) {
+      if (err.code === "P2002" && String(err.meta?.target).includes("providerEventId"))
+        return res.json({ received: true, duplicate: true });
+      log("error", "Refund event failed");
+      return res.status(500).json({ error: "Refund event failed" });
+    }
+  }
 
   // Record first for dedupe; removed again if processing fails so
   // Razorpay's retry is not swallowed.
   try {
     await prisma.paymentEvent.create({
-      data: { providerEventId: String(eventId), eventType, payload },
+      data: event,
     });
   } catch (err) {
     if (err.code === "P2002") {
@@ -181,7 +197,7 @@ export const retryPayment = async (req, res) => {
     if (order.paymentMethod !== "RAZORPAY") {
       return res.status(400).json({ error: "Order was not placed with online payment" });
     }
-    if (order.paymentStatus === "PAID") {
+    if (order.paymentStatus !== "PENDING") {
       return res.status(400).json({ error: "Order is already paid" });
     }
     if (order.status !== "PENDING") {

@@ -1,3 +1,6 @@
+import { listCoupons, changeCoupon } from "../controllers/couponController.js";
+import { listReviews, moderate } from "../controllers/reviewController.js";
+import { imageConfig, uploadImage } from "../controllers/imageController.js";
 import { getSystem } from "../controllers/systemController.js";
 import express from "express";
 import { getAdminStats, listUsers, updateUserRole, updateUserStatus, listAuditLogs } from "../controllers/adminController.js";
@@ -16,7 +19,7 @@ import {
   updateAdminCategory,
   deleteAdminCategory,
 } from "../controllers/categoryController.js";
-import { listAdminOrders, getAdminOrder, updateAdminOrderStatus, updateAdminOrderPayment } from "../controllers/adminOrderController.js";
+import { refundAdminOrder, listAdminOrders, getAdminOrder, updateAdminOrderStatus, updateAdminOrderPayment } from "../controllers/adminOrderController.js";
 import { requireAuth, requireRole } from "../middlewares/authMiddleware.js";
 import { expireUnpaidAdmin } from "../controllers/paymentController.js";
 
@@ -24,6 +27,13 @@ const router = express.Router();
 
 // Every admin route: logged in AND role ADMIN, checked server-side.
 router.use(requireAuth, requireRole("ADMIN"));
+
+router.route("/coupons").get(listCoupons).post(changeCoupon);
+router.route("/coupons/:id").patch(changeCoupon).delete(changeCoupon);
+router.get("/reviews", listReviews);
+router.patch("/reviews/:id", moderate);
+router.get("/images/config", imageConfig);
+router.post("/images", express.raw({ type: "image/*", limit: "5mb", inflate: false }), uploadImage);
 
 router.get("/system", getSystem);
 router.get("/stats", getAdminStats);
@@ -50,6 +60,7 @@ router.get("/orders", listAdminOrders);
 router.post("/orders/expire-unpaid", expireUnpaidAdmin);
 router.get("/orders/:id", getAdminOrder);
 router.patch("/orders/:id/status", updateAdminOrderStatus);
+router.post("/orders/:id/refund", refundAdminOrder);
 router.patch("/orders/:id/payment", updateAdminOrderPayment);
 
 export default router;

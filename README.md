@@ -67,7 +67,7 @@ customers get 403).
 
 The storefront (home, shop, search, product pages, cart, wishlist) reads
 from the same API, so admin changes reflect on the shop instantly.
-Product images are URL-based for now; file-upload storage is a later phase.
+Product images support pasted URLs and optional server-signed Cloudinary uploads.
 
 ## Orders & Checkout (Phases 4–5 — COD + Razorpay)
 
@@ -76,7 +76,7 @@ Razorpay** (UPI/cards/netbanking) when Razorpay keys are configured.
 
 - **Money:** integer paise everywhere, always calculated server-side from
   the cart. Frontend totals are display-only. Prices include tax (no
-  separate tax line). Coupons/discounts are a later phase.
+  separate tax line). See Phase 8 for coupon rules.
 - **Shipping:** free on subtotal ≥ ₹999, otherwise ₹79.
 - **Idempotency:** `POST /api/orders` requires an `Idempotency-Key`
   header. Replaying the same key returns the original order without
@@ -102,9 +102,7 @@ Razorpay** (UPI/cards/netbanking) when Razorpay keys are configured.
   after the window, `npm run payments:expire` (or the admin endpoint
   `POST /api/admin/orders/expire-unpaid`) cancels them and restores
   stock. A `payment.failed` webhook cancels + restores immediately.
-- **Refunds:** not automated yet. Cancelling a PAID online order is
-  blocked (400) so stock/money never diverge; refund manually from the
-  Razorpay Dashboard if ever needed.
+- **Refunds** follow the full-refund process described in Phase 8.
 - **Demo data (optional):** set `SEED_DEMO_DATA=true` in `Backend/.env`
   and run `npm run db:seed:demo` to create a demo customer + 3 sample
   orders for showing the UI. **Demo only — never enable on a
@@ -122,7 +120,8 @@ Razorpay** (UPI/cards/netbanking) when Razorpay keys are configured.
 4. Webhook (needs a public backend URL, so after deployment):
    Dashboard → Settings → Webhooks → add
    `https://<your-backend>/api/payments/webhook`, events
-   `payment.captured`, `payment.failed`, `order.paid`, set a secret and
+   `payment.captured`, `payment.failed`, `order.paid`, `refund.created`,
+   `refund.processed`. Set a secret and
    put it in `Backend/.env` as `RAZORPAY_WEBHOOK_SECRET`.
 5. Without keys, online checkout returns 503 and COD keeps working.
    `RAZORPAY_FAKE=true` is a test-only fake adapter for local
@@ -382,7 +381,7 @@ when switching datasets. Never aim this stack at a buyer database.
 6. **Payments.** Once the public API exists, open the matching Razorpay
    mode and [add a webhook](https://razorpay.com/docs/webhooks/setup-edit-payments/)
    at `https://<backend>/api/payments/webhook`. Select `payment.captured`,
-   `payment.failed` and `order.paid`. Generate a separate webhook secret,
+   `payment.failed`, `order.paid`, `refund.created` and `refund.processed`. Generate a separate webhook secret,
    save it as `RAZORPAY_WEBHOOK_SECRET` in API settings, redeploy and check
    successful deliveries and order reconciliation in test mode first.
 7. **Expiry.** Schedule one job per environment every five minutes
@@ -399,6 +398,123 @@ when switching datasets. Never aim this stack at a buyer database.
    Update `CLIENT_URLS`, rebuild Vercel with the new `VITE_API_URL`, update
    the webhook URL and retest cookies, products and payments before removing
    old origins. Configure database backups and verify restore before launch.
+
+## Phase 8 — Vendor features
+
+Use the Phase 7 local setup. From a previous installation, rebuild the API
+and storefront and apply all migrations with `npm run db:deploy` in Backend.
+Compose runs the migration job automatically. Back up an existing database
+first. Migration 7 resets legacy sample ratings so only published, verified
+reviews contribute to the storefront.
+
+### Store operations
+
+- **Refunds.** Open Admin → Orders, select a paid order and confirm the full
+  amount. Customers can cancel before shipping in My Orders. Razorpay receives
+  the stored payment ID and order total in paise. Each retry uses the same
+  receipt and [refund idempotency key](https://razorpay.com/blog/payment-gateway-webhooks-india/).
+  In case of an uncertain submission, check Razorpay before retrying after
+  30 seconds. An accepted request stays pending until the signed
+  `refund.processed` event. Check delivery logs and replay failed events
+  if a refund remains pending. For paid COD orders, return the funds manually
+  and only then confirm the refund in Admin. Pre-shipment refunds restore
+  inventory once. Inspect returns yourself for shipped or delivered items.
+- **Images.** In Admin → Products, paste an image URL or upload a JPEG, PNG
+  or WebP file up to 5 MiB and 24 megapixels. The server validates and
+  re-encodes the image, signs the upload, and returns its HTTPS URL.
+  The first image is the cover. Save the product after uploading.
+- **Email.** Resend delivers CRAG HTML and plain text at confirmation,
+  shipment, delivery and completed refund. Failures produce structured log
+  events and do not undo the transaction. Check provider logs for delivery.
+- **Reviews.** Customers with a delivered purchase can submit or edit one
+  rating and comment per product. Admin → Reviews controls visibility.
+  Edits retain moderation status. Hidden reviews do not affect ratings.
+- **Coupons.** Admin → Coupons manages codes, percentage or flat discounts,
+  minimum subtotal, local expiry time, total uses and activation. Flat
+  amounts and thresholds use integer paise. Percentage discounts round down
+  to a whole paise. Shipping uses the pre-discount subtotal. The discount
+  cannot exceed merchandise value. Use COD for totals below ₹1. Applying a
+  quote uses no quota. The order transaction claims one use, released on
+  cancellation, expiry or completed refund. Deactivate redeemed codes to
+  retain their history. Unused codes can be deleted.
+
+### Optional integrations
+
+Set these only in the backend's private environment (`Backend/.env` locally
+or the root `.env` for Compose). Restart the API after changing values.
+Leave the entire group blank to disable it. No provider credentials belong in Vite.
+
+| Provider | Variables |
+| --- | --- |
+| Cloudinary | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` |
+| Resend | `RESEND_API_KEY`, `EMAIL_FROM` (test sender or verified domain) |
+
+### Resend order emails
+
+In the Resend team used by the backend, publish four templates with aliases
+`crag-order-confirmed`, `crag-order-shipped`, `crag-order-delivered` and
+`crag-order-refunded`. Each needs a subject, HTML, plain text and two string
+variables, `{{{ORDER_NUMBER}}}` and `{{{TOTAL}}}` (formatted INR).
+These templates must also exist in any new team before enabling email.
+
+Set a sending-only key in the ignored root `.env` for Compose or
+`Backend/.env` for standalone Node. Leave the key blank to disable sending.
+With `EMAIL_FROM="CRAG <onboarding@resend.dev>"`, CRAG skips all recipients
+except `delivered@resend.dev` and its labeled versions such as
+`delivered+crag@resend.dev`. Use synthetic data only. Place a COD order
+with that address, then confirm, ship, deliver and manually refund it.
+Match the four `Order email accepted` log IDs to the Resend dashboard.
+Provider acceptance alone does not confirm delivery.
+
+For customer mail, verify your sending domain in Resend, restrict a new
+sending-only key to that domain, and configure both variables on the API
+service. Restart all API instances after changing their environment.
+Keep keys out of Vite and frontend hosting settings.
+
+### Tests and CI
+
+Run Node 22 and install dependencies with `npm ci` in each app.
+Provide `TEST_DATABASE_URL` and `TEST_REDIS_URL` pointing only to local
+PostgreSQL and Redis test instances. The database role must be able to create
+schemas. Both suites isolate their data in random schemas and remove them
+afterwards. No external accounts or provider credentials are required.
+
+```sh
+npm --prefix Backend test
+npm --prefix Frontend run build
+```
+
+The workflow in `.github/workflows/ci.yml` runs both commands on pushes
+and pull requests. The integration suite uses test-only Cloudinary and
+Resend adapters and fake Razorpay fixtures, including signed webhook replays.
+Never enable fake adapters in a vendor environment.
+
+### Going live for a vendor
+
+- [ ] Use a clean, backed-up PostgreSQL database and separate Redis namespace.
+      Apply migrations, provision a private admin once, remove the admin
+      password from service settings and load real inventory. Skip all demo seeds.
+- [ ] Edit the policy templates in `Frontend/src/pages/Policies.jsx` and verify
+      fees, delivery windows, return conditions and support contacts with the vendor.
+- [ ] Connect the shop and API domains, verify TLS, set production mode,
+      configure `CLIENT_URLS` for the exact shop origin and check proxy trust,
+      authentication cookies, rate limits and protected metrics.
+- [ ] Set `VITE_SITE_URL` to the public storefront origin and `VITE_API_URL` to
+      the API origin. Set `VITE_DEMO_MODE=false` and rebuild. Static builds
+      fetch active product slugs, titles and images for sharing and sitemap
+      generation. Rebuild when the catalogue changes or when the build warns
+      the API is unavailable. Compose serves current slugs at `/sitemap.xml`
+      using the first allowed client origin.
+- [ ] Verify the optional upload and sender settings if enabled. Check one
+      test order through delivery, coupon limits, cancellation and a full
+      test refund before switching to live payment keys.
+- [ ] Activate the vendor's Razorpay account. Set live `RAZORPAY_KEY_ID`,
+      `RAZORPAY_KEY_SECRET` and a separate `RAZORPAY_WEBHOOK_SECRET`.
+      Register `https://<backend>/api/payments/webhook` in live mode for
+      `payment.captured`, `payment.failed`, `order.paid`, `refund.created`
+      and `refund.processed`. Check signed delivery and reconciliation.
+- [ ] Schedule `npm run payments:expire` every five minutes, test restore
+      from backup and monitor failed payments, refunds and email failures.
 
 ## Deployment & Security Readiness
 

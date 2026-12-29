@@ -50,8 +50,6 @@ async function main() {
         categoryId: category.id,
         subcategoryId: subcategory.id,
         status: "ACTIVE",
-        rating: item.rating,
-        reviewCount: item.reviews,
         images: [item.image],
       },
       create: {
@@ -61,8 +59,6 @@ async function main() {
         categoryId: category.id,
         subcategoryId: subcategory.id,
         status: "ACTIVE",
-        rating: item.rating,
-        reviewCount: item.reviews,
         images: [item.image],
       },
     });

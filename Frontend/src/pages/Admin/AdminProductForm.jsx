@@ -60,6 +60,26 @@ const AdminProductForm = () => {
     })();
   }, [id, isEdit]);
 
+  const [canUpload, setCanUpload] = useState(false);
+  const [uploading, setUploading] = useState(null);
+  useEffect(() => {
+    adminFetch("/api/admin/images/config").then(data => setCanUpload(data.enabled)).catch(() => {});
+  }, []);
+
+  async function uploadImage(file, index) {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) return setError("Choose an image up to 5 MB.");
+    setUploading(index);
+    setError("");
+    try {
+      const result = await adminFetch("/api/admin/images", {
+        method: "POST", body: file, headers: { "Content-Type": file.type },
+      });
+      setForm(prev => ({ ...prev, images: prev.images.map((url, j) => j === index ? result.url : url) }));
+    } catch (err) { setError(err.message); }
+    finally { setUploading(null); }
+  }
+
   const subcategories = categories.find((c) => c.id === form.categoryId)?.children || [];
 
   const setVariant = (index, patch) =>
@@ -177,22 +197,29 @@ const AdminProductForm = () => {
 
         <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
           <h2 className="mb-1 text-lg font-bold text-[#111111]">Images</h2>
-          <p className="mb-5 text-sm text-gray-500">Paste image URLs. The first image is the storefront cover. (File upload storage comes later.)</p>
+          <p className="mb-5 text-sm text-gray-500">Paste image URLs. The first image is the storefront cover. {canUpload ? "Upload JPEG, PNG or WebP up to 5 MB." : "Uploads disabled. Use a public image URL."}</p>
           <div className="space-y-3">
             {form.images.map((url, i) => (
-              <div key={i} className="flex items-center gap-3">
+              <div key={i} className="flex flex-wrap items-center gap-3">
                 {url ? (
-                  <img src={url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" onError={(e) => { e.currentTarget.style.opacity = 0.2; }} />
+                  <img src={url} alt={`Product preview ${i + 1}`} className="h-14 w-14 shrink-0 rounded-xl object-cover" onError={(e) => { e.currentTarget.style.opacity = 0.2; }} />
                 ) : (
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-xs text-gray-400">Preview</div>
                 )}
                 <input
+                  aria-label={`Image URL ${i + 1}`}
+                  disabled={uploading !== null}
                   value={url}
                   onChange={(e) => setForm({ ...form, images: form.images.map((img, j) => (j === i ? e.target.value : img)) })}
                   className={inputCls}
                   placeholder="https://…/product.jpg"
                 />
-                <button type="button" disabled={form.images.length === 1} onClick={() => setForm({ ...form, images: form.images.filter((_, j) => j !== i) })} className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30">
+                {canUpload && <label className="cursor-pointer rounded-xl border px-4 py-3 text-sm font-semibold focus-within:ring-2">
+                  {uploading === i ? "Uploading…" : "Upload"}
+                  <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp"
+                    disabled={uploading !== null} onChange={e => { uploadImage(e.target.files[0], i); e.target.value = ""; }} />
+                </label>}
+                <button aria-label="Remove image" type="button" disabled={uploading !== null || form.images.length === 1} onClick={() => setForm({ ...form, images: form.images.filter((_, j) => j !== i) })} className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30">
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
@@ -253,7 +280,7 @@ const AdminProductForm = () => {
         </section>
 
         <div className="flex gap-3 pb-10">
-          <button type="submit" disabled={saving} className="rounded-xl bg-[#111111] px-8 py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-gray-800 disabled:opacity-50">
+          <button type="submit" disabled={saving || uploading !== null} className="rounded-xl bg-[#111111] px-8 py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-gray-800 disabled:opacity-50">
             {saving ? "Saving…" : isEdit ? "Save changes" : "Create product"}
           </button>
           <Link to="/admin/products" className="rounded-xl border border-gray-200 bg-white px-8 py-3.5 text-sm font-bold hover:border-[#111111]">

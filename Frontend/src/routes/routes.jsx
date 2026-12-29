@@ -1,3 +1,4 @@
+import { setMeta } from "../seo";
 import React, { Suspense } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import Layout from "../pages/Layout/Layout";
@@ -32,7 +33,10 @@ const NewArrivals = React.lazy(() => import("../pages/NewArrivals/NewArrivals"))
 const Sale = React.lazy(() => import("../pages/Sale/Sale"));
 const Product = React.lazy(() => import("../pages/Product/Product"));
 const Wishlist = React.lazy(() => import("../pages/Wishlist/Wishlist"));
+const Policy = React.lazy(() => import("../pages/Policies"));
 const AdminLayout = React.lazy(() => import("../pages/Admin/AdminLayout"));
+const AdminCoupons = React.lazy(() => import("../pages/Admin/AdminCoupons"));
+const AdminReviews = React.lazy(() => import("../pages/Admin/AdminReviews"));
 const AdminSystem = React.lazy(() => import("../pages/Admin/AdminSystem"));
 const AdminDashboard = React.lazy(() => import("../pages/Admin/AdminDashboard"));
 const AdminProducts = React.lazy(() => import("../pages/Admin/AdminProducts"));
@@ -50,6 +54,9 @@ const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { index: true, element: <Suspended><Home /></Suspended> },
+      ...["terms", "privacy", "refunds", "shipping"].map(page => ({
+        path: page, element: <Suspended><Policy page={page} /></Suspended>,
+      })),
       { path: "products", element: <Suspended><Shop /></Suspended> },
       { path: "product/:id", element: <Suspended><Product /></Suspended> },
       
@@ -81,6 +88,8 @@ const router = createBrowserRouter([
       { path: "products/:id/edit", element: <Suspended><AdminProductForm /></Suspended> },
       { path: "categories", element: <Suspended><AdminCategories /></Suspended> },
       { path: "users", element: <Suspended><AdminUsers /></Suspended> },
+      { path: "coupons", element: <Suspended><AdminCoupons /></Suspended> },
+      { path: "reviews", element: <Suspended><AdminReviews /></Suspended> },
       { path: "system", element: <Suspended><AdminSystem /></Suspended> },
       { path: "audit-logs", element: <Suspended><AdminAuditLogs /></Suspended> },
       { path: "orders", element: <Suspended><AdminOrders /></Suspended> },
@@ -90,5 +99,15 @@ const router = createBrowserRouter([
   { path: "/register", element: <Suspended><Register /></Suspended> },
   { path: "*", element: <h1 className="p-10 text-xl font-bold text-center w-full mt-20">404 - Page Not Found</h1> },
 ]);
+
+let previousPath;
+function updateHead({ location }) {
+  if (previousPath === location.pathname) return;
+  previousPath = location.pathname;
+  setMeta(previousPath);
+  window.scrollTo(0, 0);
+}
+updateHead(router.state);
+router.subscribe(updateHead);
 
 export default router;

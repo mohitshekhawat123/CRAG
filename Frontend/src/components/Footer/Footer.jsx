@@ -15,7 +15,7 @@ const Footer = () => {
             <Zap className="h-8 w-8 text-primary" />
             <div>
               <h4 className="font-bold text-white">Fast & Free Shipping</h4>
-              <p className="text-sm text-gray-400">On all orders over ₹2000</p>
+              <p className="text-sm text-gray-400">On subtotals of ₹999 or more</p>
             </div>
           </div>
           <div className="flex flex-col md:flex-row items-center gap-4">
@@ -94,16 +94,16 @@ const Footer = () => {
             <h3 className="font-bold text-lg mb-6 tracking-tight text-white">Customer Support</h3>
             <ul className="space-y-4">
               <li>
-                <Link to="/contact" className="text-gray-400 hover:text-white transition-colors">Contact Us</Link>
+                <Link to="/contacts" className="text-gray-400 hover:text-white transition-colors">Contact Us</Link>
               </li>
               <li>
-                <Link to="/faq" className="text-gray-400 hover:text-white transition-colors">FAQ</Link>
+                <Link to="/refunds" className="text-gray-400 hover:text-white transition-colors">Refund Policy</Link>
               </li>
               <li>
-                <Link to="/shipping" className="text-gray-400 hover:text-white transition-colors">Shipping & Returns</Link>
+                <Link to="/shipping" className="text-gray-400 hover:text-white transition-colors">Shipping Policy</Link>
               </li>
               <li>
-                <Link to="/track" className="text-gray-400 hover:text-white transition-colors">Track Order</Link>
+                <Link to="/orders" className="text-gray-400 hover:text-white transition-colors">Track Order</Link>
               </li>
             </ul>
           </div>
@@ -133,7 +133,7 @@ const Footer = () => {
           <p className="text-sm text-gray-500 text-center md:text-left">
             © {new Date().getFullYear()} CRAG Retail. All Rights Reserved.
           </p>
-          <div className="flex gap-4 text-sm text-gray-500">
+          <div className="flex flex-wrap justify-center gap-4 text-sm text-gray-300">
             <Link to="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
             <Link to="/terms" className="hover:text-white transition-colors">Terms of Service</Link>
           </div>

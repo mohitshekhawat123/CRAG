@@ -16,6 +16,8 @@ const env = {
   ...process.env, DATABASE_URL: db.href, DIRECT_URL: db.href, NODE_ENV: "test",
   JWT_SECRET: randomUUID(), JWT_REFRESH_SECRET: randomUUID(), METRICS_TOKEN: randomUUID(),
   RAZORPAY_KEY_ID: "", RAZORPAY_KEY_SECRET: "", RAZORPAY_WEBHOOK_SECRET: "", RAZORPAY_FAKE: "false",
+  CLOUDINARY_CLOUD_NAME: "", CLOUDINARY_API_KEY: "", CLOUDINARY_API_SECRET: "",
+  RESEND_API_KEY: "", EMAIL_FROM: "", CLOUDINARY_FAKE: "", RESEND_FAKE: "",
   REDIS_PREFIX: schema + ":",
 };
 const prisma = new PrismaClient({ datasourceUrl: db.href });

@@ -3,6 +3,7 @@
 !package-lock.json
 !index.html
 !vite.config.js
+!seo-build.js
 !jsconfig.json
 !src/**
 !public/**

@@ -29,7 +29,7 @@ const OrderDetail = () => {
   useEffect(() => { load(); }, [load]);
 
   const cancel = async () => {
-    if (!window.confirm("Cancel this order? Stock will be restored.")) return;
+    if (!window.confirm(order.paymentStatus === "PAID" ? "Cancel and request a full refund?" : "Cancel this order?")) return;
     setCancelling(true);
     try {
       const data = await apiJson(`/api/orders/${id}/cancel`, { method: "POST" });
@@ -82,11 +82,11 @@ const OrderDetail = () => {
   const addr = order.shippingAddress || {};
   const canCancel =
     ["PENDING", "CONFIRMED"].includes(order.status) &&
-    !(order.paymentMethod === "RAZORPAY" && order.paymentStatus === "PAID");
+    order.paymentStatus !== "REFUND_PENDING";
   const canPay =
     order.paymentMethod === "RAZORPAY" &&
     order.status === "PENDING" &&
-    order.paymentStatus !== "PAID";
+    order.paymentStatus === "PENDING";
 
   return (
     <div className="min-h-screen bg-[#f8f8f8] py-12 md:py-16">
@@ -102,7 +102,7 @@ const OrderDetail = () => {
             <p className="text-sm text-gray-400 mt-1">
               Placed {new Date(order.placedAt).toLocaleString("en-IN")} •{" "}
               {order.paymentMethod === "RAZORPAY" ? "Online payment" : "Cash on Delivery"} •{" "}
-              {order.paymentStatus}
+              {order.paymentStatus === "REFUND_PENDING" ? "Full refund pending" : order.paymentStatus}
             </p>
           </div>
           <StatusBadge status={order.status} />
@@ -143,6 +143,7 @@ const OrderDetail = () => {
               </ul>
               <div className="border-t border-gray-100 mt-4 pt-4 space-y-2 text-sm">
                 <p className="flex justify-between"><span className="text-[#6b7280]">Subtotal</span><span className="font-semibold">{formatRupees(order.subtotal)}</span></p>
+                {order.couponCode && <p className="flex justify-between gap-2 break-all text-green-800"><span>Discount ({order.couponCode})</span><span>−{formatRupees(order.discountPaise / 100)}</span></p>}
                 <p className="flex justify-between"><span className="text-[#6b7280]">Shipping</span><span className="font-semibold">{order.shipping === 0 ? "Free" : formatRupees(order.shipping)}</span></p>
                 <p className="flex justify-between text-base font-black text-[#111111]"><span>Total</span><span>{formatRupees(order.total)}</span></p>
                 <p className="text-xs text-gray-400">Prices include taxes.</p>
@@ -199,7 +200,7 @@ const OrderDetail = () => {
                 disabled={cancelling}
                 className="mt-8 w-full rounded-xl border border-red-200 py-3.5 text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
               >
-                {cancelling ? "Cancelling…" : "Cancel order"}
+                {cancelling ? "Cancelling…" : order.paymentStatus === "PAID" ? "Cancel and request refund" : "Cancel order"}
               </button>
             )}
           </aside>
