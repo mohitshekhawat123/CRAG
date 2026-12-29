@@ -190,6 +190,17 @@ test("missing integrations log once and leave COD fulfilment operational", async
   await cancel(order.id, other);
 });
 
+test("Resend test sender only permits simulated delivery recipients", async () => {
+  const { allowedRecipient } = await import("../lib/email.js");
+  const from = "CRAG <onboarding@resend.dev>";
+  for (const address of ["delivered@resend.dev", "delivered+crag-123@resend.dev"])
+    assert.equal(allowedRecipient(from, address), true);
+  for (const address of ["buyer@example.com", "delivered@resend.dev.example.com",
+    "delivered@resend.dev,buyer@example.com", "bounced@resend.dev"])
+    assert.equal(allowedRecipient(from, address), false);
+  assert.equal(allowedRecipient("CRAG <orders@mail.example.com>", "buyer@example.com"), true);
+});
+
 test("fake email adapter receives each of the four order events", () => {
   const sent = api.logs().filter(l => l.event === "Fake order email");
   for (const state of ["CONFIRMED", "SHIPPED", "DELIVERED", "REFUNDED"])

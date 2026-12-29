@@ -447,7 +447,29 @@ Leave the entire group blank to disable it. No provider credentials belong in Vi
 | Provider | Variables |
 | --- | --- |
 | Cloudinary | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` |
-| Resend | `RESEND_API_KEY`, `EMAIL_FROM` (sender on a verified domain) |
+| Resend | `RESEND_API_KEY`, `EMAIL_FROM` (test sender or verified domain) |
+
+### Resend order emails
+
+In the Resend team used by the backend, publish four templates with aliases
+`crag-order-confirmed`, `crag-order-shipped`, `crag-order-delivered` and
+`crag-order-refunded`. Each needs a subject, HTML, plain text and two string
+variables, `{{{ORDER_NUMBER}}}` and `{{{TOTAL}}}` (formatted INR).
+These templates must also exist in any new team before enabling email.
+
+Set a sending-only key in the ignored root `.env` for Compose or
+`Backend/.env` for standalone Node. Leave the key blank to disable sending.
+With `EMAIL_FROM="CRAG <onboarding@resend.dev>"`, CRAG skips all recipients
+except `delivered@resend.dev` and its labeled versions such as
+`delivered+crag@resend.dev`. Use synthetic data only. Place a COD order
+with that address, then confirm, ship, deliver and manually refund it.
+Match the four `Order email accepted` log IDs to the Resend dashboard.
+Provider acceptance alone does not confirm delivery.
+
+For customer mail, verify your sending domain in Resend, restrict a new
+sending-only key to that domain, and configure both variables on the API
+service. Restart all API instances after changing their environment.
+Keep keys out of Vite and frontend hosting settings.
 
 ### Tests and CI
 
